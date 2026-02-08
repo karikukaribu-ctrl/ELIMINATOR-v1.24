@@ -1,0 +1,5833 @@
+<!-- ===========================
+PARTIE 1 / 6 — SQUELETTE COMPLET + CORE (state/storage/render) + UI (topbar/hero/progress/task/list) + modals + drawers
+⚠️ Cette PARTIE 1 contient le DOCTYPE + <html> + <head> + <body>… mais NE CONTIENT PAS les </body></html>.
+👉 Les fermetures seront à la toute fin de la PARTIE 6 (ou de ton fichier final).
+Tu colleras ensuite PARTIE 2, 3, 4, 5, 6 juste après.
+=========================== -->
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <title>ELIMINATOR</title>
+
+  <style>
+    :root{
+      /* base */
+      --bg:#f4f6fb;
+      --fg:#0d1321;
+
+      --glass: rgba(255,255,255,.64);
+      --glass2: rgba(255,255,255,.40);
+      --lineA: rgba(13,19,33,.14);
+      --shadow: 0 18px 60px rgba(0,0,0,.10);
+      --blur: 18px;
+
+      /* accents (override via settings) */
+      --accent: rgba(200,160,90,.18);   /* ocre */
+      --accent2: rgba(200,160,90,.35);
+      --barAccent: var(--accent);
+      --barAccent2: var(--accent2);
+
+      /* sizes */
+      --radius: 6px;     /* moins rond */
+      --radius2: 4px;
+      --barH: 64px;      /* grande barre dès le départ */
+      --chipH: 18px;
+
+      --appW: min(1320px, 96vw);
+      --vpad: clamp(10px, 2.2vh, 18px);
+      --hpad: clamp(10px, 2.2vw, 18px);
+
+      /* fonts */
+      --font: ui-sans-serif, system-ui, -apple-system, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+      /* user knobs */
+      --uiScale: 1.00;
+      --titleScale: 1.16;
+      --taskScale: 1.35;
+
+      --btnFill: 0;
+      --drawerW: 460px;
+      --rightW: 520px;
+    }
+
+    [data-theme="dark"]{
+      --bg:#101424;
+      --fg:#eaf0ff;
+      --glass: rgba(18,24,38,.62);
+      --glass2: rgba(18,24,38,.38);
+      --lineA: rgba(234,240,255,.14);
+      --shadow: 0 18px 80px rgba(0,0,0,.36);
+      --blur: 20px;
+      --accent: rgba(200,160,90,.16);
+      --accent2: rgba(200,160,90,.30);
+      --barAccent: var(--accent);
+      --barAccent2: var(--accent2);
+    }
+
+    [data-theme="pastel"]{
+      --bg:#f7f2ff;
+      --fg:#1c1730;
+      --glass: rgba(255,255,255,.70);
+      --glass2: rgba(255,255,255,.46);
+      --lineA: rgba(28,23,48,.12);
+      --shadow: 0 18px 60px rgba(40,20,60,.10);
+      --blur: 18px;
+      --accent: rgba(160,140,220,.18);
+      --accent2: rgba(160,140,220,.35);
+      --barAccent: var(--accent);
+      --barAccent2: var(--accent2);
+    }
+
+    [data-theme="pastel-dark"]{
+      --bg:#151526;
+      --fg:#efeaff;
+      --glass: rgba(30,26,48,.60);
+      --glass2: rgba(30,26,48,.36);
+      --lineA: rgba(239,234,255,.14);
+      --shadow: 0 18px 80px rgba(0,0,0,.32);
+      --blur: 20px;
+      --accent: rgba(210,170,90,.16);
+      --accent2: rgba(210,170,90,.30);
+      --barAccent: var(--accent);
+      --barAccent2: var(--accent2);
+    }
+
+    [data-borders="off"]{ --lineA: rgba(0,0,0,0); }
+    [data-buttons="filled"]{ --btnFill: 1; }
+
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family: var(--font);
+      color: var(--fg);
+      overflow-x:hidden;
+      background:
+        radial-gradient(1200px 700px at 25% 15%, rgba(255,255,255,.55), transparent 60%),
+        radial-gradient(1000px 680px at 80% 30%, rgba(0,0,0,.06), transparent 60%),
+        var(--bg);
+    }
+    [data-theme="dark"] body,
+    [data-theme="pastel-dark"] body{
+      background:
+        radial-gradient(1200px 700px at 25% 15%, rgba(200,160,90,.06), transparent 60%),
+        radial-gradient(1100px 720px at 80% 30%, rgba(120,180,255,.05), transparent 60%),
+        var(--bg);
+    }
+
+    .wrap{
+      min-height:100%;
+      display:flex;
+      flex-direction:column;
+      gap: clamp(10px, 1.6vh, 14px);
+      padding: var(--vpad) var(--hpad) calc(var(--vpad) + 10px);
+      align-items:center;
+    }
+
+    /* topbar */
+    .topbar{
+      width: var(--appW);
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      padding: 10px 10px;
+      border:1px solid var(--lineA);
+      border-radius: var(--radius);
+      background: var(--glass);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+      position: sticky;
+      top: 8px;
+      z-index: 70;
+    }
+    .topbar .left, .topbar .right{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+      min-width:0;
+    }
+    .topbar .right{ justify-content:flex-end; }
+
+    .btn{
+      border:1px solid var(--lineA);
+      background: transparent;
+      color:var(--fg);
+      border-radius: var(--radius2);
+      padding: calc(8px * var(--uiScale)) calc(10px * var(--uiScale));
+      font-size: calc(12px * var(--uiScale));
+      cursor:pointer;
+      user-select:none;
+      white-space:nowrap;
+      transition: transform 140ms ease, background 120ms ease, opacity 120ms ease;
+      font-weight: 740;
+      letter-spacing:.02em;
+    }
+    .btn:hover{ background: rgba(0,0,0,.04); }
+    [data-theme="dark"] .btn:hover,
+    [data-theme="pastel-dark"] .btn:hover{ background: rgba(255,255,255,.05); }
+    .btn:active{ transform: translateY(1px); }
+
+    .btn.icon{
+      width: calc(40px * var(--uiScale));
+      height: calc(36px * var(--uiScale));
+      display:grid;
+      place-items:center;
+      padding:0;
+      font-family: var(--mono);
+      font-size: calc(15px * var(--uiScale));
+    }
+    .btn.primary{
+      background:
+        linear-gradient(180deg,
+          rgba(255,255,255, calc(.30 * var(--btnFill))) ,
+          rgba(0,0,0,0)
+        );
+      box-shadow: inset 0 0 0 1px var(--lineA);
+    }
+
+    .pill{
+      padding: calc(6px * var(--uiScale)) calc(10px * var(--uiScale));
+      border-radius: 999px;
+      border:1px solid var(--lineA);
+      background: rgba(0,0,0,.03);
+      font-size: calc(12px * var(--uiScale));
+      font-family: var(--mono);
+      white-space:nowrap;
+      user-select:none;
+      color: rgba(13,19,33,.72);
+    }
+    [data-theme="dark"] .pill,
+    [data-theme="pastel-dark"] .pill{
+      background: rgba(255,255,255,.04);
+      color: rgba(234,240,255,.72);
+    }
+    .pill.hidden{ display:none; }
+
+    /* hero */
+    .hero{
+      width: var(--appW);
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap: 8px;
+      padding: 2px 8px 0;
+    }
+    .title{
+      font-size: calc(clamp(54px, 5.8vw, 92px) * var(--titleScale));
+      letter-spacing: .18em;
+      margin: 6px 0 0;
+      font-weight: 900;
+      line-height:1.02;
+      text-align:center;
+      text-transform: uppercase;
+    }
+    .tag{
+      font-size: 13px;
+      opacity:.92;
+      text-align:center;
+      max-width: 78ch;
+      padding: 0 8px;
+      min-height: 18px;
+      font-family: var(--mono); /* la police que tu aimais pour les phrases */
+      color: rgba(13,19,33,.74);
+    }
+    [data-theme="dark"] .tag,
+    [data-theme="pastel-dark"] .tag{
+      color: rgba(234,240,255,.74);
+    }
+
+    /* main */
+    .main{
+      width: var(--appW);
+      display:flex;
+      flex-direction:column;
+      gap: clamp(12px, 2.2vh, 18px);
+      align-items:center;
+      flex:1;
+      justify-content:center;
+    }
+
+    /* progress */
+    .barWrap{
+      width:100%;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      padding: 18px 16px 18px;
+      border:1px solid var(--lineA);
+      border-radius: var(--radius);
+      background: var(--glass);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+    }
+    .barRow{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .barLabel{
+      font-size: 12px;
+      color: rgba(13,19,33,.62);
+      font-family: var(--mono);
+      letter-spacing:.06em;
+    }
+    [data-theme="dark"] .barLabel,
+    [data-theme="pastel-dark"] .barLabel{
+      color: rgba(234,240,255,.62);
+    }
+    .bar{
+      width:100%;
+      height: var(--barH);
+      border:1px solid var(--lineA);
+      background: rgba(0,0,0,.03);
+      border-radius: var(--radius2);
+      position:relative;
+      overflow:hidden;
+    }
+    [data-theme="dark"] .bar,
+    [data-theme="pastel-dark"] .bar{ background: rgba(255,255,255,.04); }
+    .barFill{
+      position:absolute; inset:0;
+      width:100%;
+      background:
+        radial-gradient(900px 160px at 20% 50%, var(--barAccent2), transparent 55%),
+        linear-gradient(90deg, var(--barAccent), transparent 72%);
+      transition: width 260ms ease;
+    }
+    .barPct{
+      position:absolute; inset:0;
+      display:grid;
+      place-items:center;
+      font-family: var(--mono);
+      font-size: 13px;
+      opacity:.95;
+      pointer-events:none;
+    }
+
+    /* current task */
+    .current{
+      width:100%;
+      padding: 16px 16px 14px;
+      border:1px solid var(--lineA);
+      border-radius: var(--radius);
+      background: var(--glass);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+      display:flex;
+      flex-direction:column;
+      gap: 14px;
+    }
+    .taskName{
+      font-size: calc(clamp(34px, 4.4vw, 72px) * var(--taskScale));
+      font-weight: 900;
+      letter-spacing:.01em;
+      text-align:center;
+      line-height:1.06;
+      padding: 4px 6px;
+      word-break: break-word;
+    }
+
+    .chips{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+      justify-content:center;
+      padding: 0;
+    }
+    .chip{
+      width: var(--chipH);
+      height: var(--chipH);
+      border-radius: 2px;
+      border:1px solid var(--lineA);
+      background: rgba(0,0,0,.03);
+    }
+    [data-theme="dark"] .chip,
+    [data-theme="pastel-dark"] .chip{ background: rgba(255,255,255,.04); }
+    .chip.on{ background: var(--barAccent2); }
+
+    .actions{
+      display:flex;
+      gap:12px;
+      justify-content:center;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+
+    .roulette{
+      width: clamp(110px, 14vw, 170px);
+      height: clamp(110px, 14vw, 170px);
+      border-radius: 999px;
+      border:1px solid var(--lineA);
+      background:
+        radial-gradient(circle at 30% 30%, var(--glass2), transparent 60%),
+        linear-gradient(180deg, var(--glass2), transparent);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+      display:grid;
+      place-items:center;
+      cursor:pointer;
+      user-select:none;
+      transition: transform 140ms ease;
+      position:relative;
+      overflow:hidden;
+    }
+    .roulette:active{ transform: translateY(1px) scale(.99); }
+    .rouletteText{
+      font-size: 12px;
+      letter-spacing:.10em;
+      color: var(--fg);
+      opacity:.92;
+      font-weight:900;
+      font-family: var(--mono);
+    }
+    .rouletteRing{
+      position:absolute;
+      inset:10px;
+      border-radius:999px;
+      border:1px dashed var(--lineA);
+      opacity:.85;
+    }
+    .rouletteNeedle{
+      position:absolute;
+      top: 10px;
+      left: 50%;
+      width: 0; height: 0;
+      border-left: 8px solid transparent;
+      border-right: 8px solid transparent;
+      border-bottom: 14px solid rgba(0,0,0,.18);
+      transform: translateX(-50%);
+      opacity:.9;
+    }
+    [data-theme="dark"] .rouletteNeedle,
+    [data-theme="pastel-dark"] .rouletteNeedle{
+      border-bottom-color: rgba(255,255,255,.18);
+    }
+    .rouletteSpin{ animation: spin 860ms cubic-bezier(.08,.92,.20,1) 1; }
+    @keyframes spin{ 0%{ transform: rotate(0deg); } 100%{ transform: rotate(1080deg); } }
+
+    .bomb{
+      min-width: clamp(180px, 26vw, 300px);
+      padding: 14px 16px;
+      border-radius: var(--radius2);
+      border:1px solid var(--lineA);
+      background: linear-gradient(180deg, var(--glass2), transparent);
+      cursor:pointer;
+      font-size: 12px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:12px;
+      user-select:none;
+      box-shadow: var(--shadow);
+      transition: transform 140ms ease;
+    }
+    .bomb:hover{ background: rgba(0,0,0,.03); }
+    [data-theme="dark"] .bomb:hover,
+    [data-theme="pastel-dark"] .bomb:hover{ background: rgba(255,255,255,.04); }
+    .bomb:active{ transform: translateY(1px) scale(.99); }
+    .bomb .em{ font-family: var(--mono); font-size: 16px; opacity:.92; }
+    .bomb .label{ display:flex; flex-direction:column; line-height:1.10; align-items:center; }
+    .bomb .label span{ font-size: 12px; font-family: var(--mono); }
+    .bomb .label small{ font-size: 10px; opacity:.75; letter-spacing:.10em; font-family: var(--mono); }
+
+    .miniRow{
+      display:flex;
+      gap:10px;
+      justify-content:center;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .miniIcon{
+      width:56px; height:56px;
+      border-radius: var(--radius2);
+      border:1px solid var(--lineA);
+      display:grid;
+      place-items:center;
+      cursor:pointer;
+      background: transparent;
+      box-shadow: var(--shadow);
+      font-family: var(--mono);
+      font-size: 15px;
+      user-select:none;
+      transition: transform 140ms ease, background 120ms ease;
+      letter-spacing:.06em;
+    }
+    .miniIcon:hover{ background: rgba(0,0,0,.03); }
+    [data-theme="dark"] .miniIcon:hover,
+    [data-theme="pastel-dark"] .miniIcon:hover{ background: rgba(255,255,255,.04); }
+    .miniIcon:active{ transform: translateY(1px) scale(.99); }
+    .miniLabel{ width:auto; padding: 0 12px; font-size: 12px; }
+
+    /* below list */
+    .belowList{
+      width:100%;
+      border:1px solid var(--lineA);
+      border-radius: var(--radius);
+      background: var(--glass);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+      padding: 10px;
+      display:none;
+    }
+    .belowList.show{ display:block; }
+    .belowHead{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      padding-bottom:8px;
+      border-bottom:1px solid var(--lineA);
+      margin-bottom:8px;
+    }
+    .belowHead .h{
+      font-size:12px;
+      font-family: var(--mono);
+      letter-spacing:.08em;
+      opacity:.72;
+    }
+
+    .taskRow{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding: 8px 6px;
+      border-bottom:1px solid var(--lineA);
+    }
+    .taskRow:last-child{ border-bottom:none; }
+    .taskRow .t{
+      flex:1;
+      min-width:0;
+      font-size: 13px;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .taskRow .meta{
+      font-size: 11px;
+      opacity:.75;
+      font-family: var(--mono);
+      white-space:nowrap;
+    }
+    .taskRow .tools{
+      display:flex;
+      gap:6px;
+      align-items:center;
+    }
+    .toolBtn{
+      width:36px; height:32px;
+      border-radius: var(--radius2);
+      border:1px solid var(--lineA);
+      display:grid;
+      place-items:center;
+      cursor:pointer;
+      background: transparent;
+      font-family: var(--mono);
+      font-size: 12px;
+      user-select:none;
+    }
+    .toolBtn:hover{ background: rgba(0,0,0,.03); }
+    [data-theme="dark"] .toolBtn:hover,
+    [data-theme="pastel-dark"] .toolBtn:hover{ background: rgba(255,255,255,.04); }
+
+    .small{
+      font-size:12px;
+      opacity:.75;
+      font-family: var(--mono);
+    }
+
+    /* focus mode (strict) */
+    .focusOn .topbar .btn:not(.keepFocus),
+    .focusOn .topbar .right{ display:none !important; }
+    .focusOn .topbar{ justify-content:center; }
+    .focusOn .topbar .left{ width:100%; justify-content:center; }
+
+    /* drawers */
+    .drawerBack, .rightBack{
+      position:fixed; inset:0;
+      background: rgba(0,0,0,.22);
+      backdrop-filter: blur(10px);
+      display:none;
+      z-index:80;
+    }
+    .drawerBack.show, .rightBack.show{ display:block; }
+
+    .drawer, .rightPanel{
+      position:fixed;
+      top:0;
+      height:100%;
+      background: var(--glass);
+      border:1px solid var(--lineA);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+      transition: transform 220ms ease;
+      z-index:90;
+      display:flex;
+      flex-direction:column;
+    }
+    .drawer{
+      left:0;
+      width: min(var(--drawerW), 94vw);
+      border-left:none;
+      border-top:none;
+      border-bottom:none;
+      transform: translateX(-105%);
+    }
+    .drawer.open{ transform: translateX(0); }
+
+    .rightPanel{
+      right:0;
+      width: min(var(--rightW), 94vw);
+      border-right:none;
+      border-top:none;
+      border-bottom:none;
+      transform: translateX(105%);
+      z-index:85;
+    }
+    .rightPanel.open{ transform: translateX(0); }
+
+    .drawerTop, .rightTop{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding: 10px 12px;
+      border-bottom:1px solid var(--lineA);
+      gap:10px;
+    }
+    .drawerTitle, .rightTitle{
+      font-size: 12px;
+      font-family: var(--mono);
+      letter-spacing:.10em;
+      opacity:.75;
+    }
+
+    .drawerResizer, .rightResizer{
+      position:absolute;
+      top:0;
+      width:12px;
+      height:100%;
+      cursor: ew-resize;
+      opacity:0;
+    }
+    .drawerResizer{ right:-6px; }
+    .rightResizer{ left:-6px; }
+    .drawer:hover .drawerResizer,
+    .rightPanel:hover .rightResizer{ opacity:1; }
+
+    .tabs, .rightTabs{
+      display:flex;
+      gap:8px;
+      padding: 10px 12px 6px;
+      flex-wrap:wrap;
+    }
+    .tab{
+      padding: 7px 9px;
+      border-radius: var(--radius2);
+      border:1px solid var(--lineA);
+      cursor:pointer;
+      font-size: 11px;
+      user-select:none;
+      font-family: var(--mono);
+      opacity:.75;
+    }
+    .tab.active{
+      opacity:1;
+      background: linear-gradient(180deg, var(--glass2), transparent);
+      box-shadow: inset 0 0 0 1px var(--lineA);
+    }
+    .drawerBody, .rightBody{
+      padding: 10px 12px 18px;
+      overflow:auto;
+    }
+
+    /* modals */
+    .modalBack{
+      position:fixed; inset:0;
+      background: rgba(0,0,0,.25);
+      backdrop-filter: blur(14px);
+      display:none;
+      z-index:110;
+    }
+    .modal{
+      position:fixed;
+      inset:0;
+      display:none;
+      z-index:120;
+      padding: 18px;
+      align-items:center;
+      justify-content:center;
+    }
+    .modalCard{
+      width:min(980px, 96vw);
+      border:1px solid var(--lineA);
+      border-radius: var(--radius);
+      background: var(--glass);
+      backdrop-filter: blur(var(--blur));
+      box-shadow: var(--shadow);
+      padding: 12px;
+      max-height: 86vh;
+      overflow:auto;
+    }
+    .modalHead{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      padding: 6px 6px 10px;
+      border-bottom:1px solid var(--lineA);
+      margin-bottom:10px;
+    }
+    .mh{
+      font-size: 12px;
+      font-family: var(--mono);
+      letter-spacing:.10em;
+      opacity:.75;
+    }
+
+    .section{
+      border:1px solid var(--lineA);
+      border-radius: var(--radius);
+      padding: 10px;
+      background: rgba(0,0,0,.02);
+    }
+    [data-theme="dark"] .section,
+    [data-theme="pastel-dark"] .section{ background: rgba(255,255,255,.03); }
+    .section h3{
+      margin: 0 0 8px;
+      font-size: 11px;
+      font-family: var(--mono);
+      letter-spacing:.10em;
+      opacity:.75;
+      font-weight:900;
+    }
+
+    textarea, input, select{
+      width:100%;
+      border:1px solid var(--lineA);
+      background: transparent;
+      color: var(--fg);
+      border-radius: var(--radius2);
+      padding: 10px;
+      outline:none;
+      font-family: var(--font);
+      font-size: 13px;
+    }
+    textarea{ min-height: 120px; resize:vertical; }
+    .row{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    .row > *{ flex:1; min-width: 120px; }
+
+    /* confetti canvas */
+    #confetti{ position:fixed; inset:0; pointer-events:none; z-index:140; }
+
+    @media (max-width: 560px){
+      .btn{ font-size: 11px; padding: 8px 9px; }
+      .btn.icon{ width: 38px; height: 34px; }
+      .pill{ font-size: 11px; }
+      .bomb{ min-width: 170px; }
+      .miniIcon{ width: 52px; height: 52px; }
+    }
+  </style>
+</head>
+
+<body data-theme="pastel" data-borders="soft" data-buttons="ghost">
+  <canvas id="confetti"></canvas>
+
+  <!-- LEFT DRAWER -->
+  <div class="drawerBack" id="drawerBack"></div>
+  <div class="drawer" id="drawer">
+    <div class="drawerResizer" id="drawerResizer" title="Agrandir/réduire"></div>
+    <div class="drawerTop">
+      <div class="drawerTitle">Menu</div>
+      <button class="btn" id="drawerClose">Fermer</button>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="drawerBody" id="drawerBody"></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="rightBack" id="rightBack"></div>
+  <div class="rightPanel" id="rightPanel">
+    <div class="rightResizer" id="rightResizer" title="Agrandir/réduire"></div>
+    <div class="rightTop">
+      <div class="rightTitle">Panneau</div>
+      <button class="btn" id="rightClose">Fermer</button>
+    </div>
+    <div class="rightTabs" id="rightTabs"></div>
+    <div class="rightBody" id="rightBody"></div>
+  </div>
+
+  <!-- MODALS -->
+  <div class="modalBack" id="modalBack"></div>
+
+  <div class="modal" id="notesModal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <div class="mh">Notes</div>
+        <div class="small">Clique n’importe où pour fermer</div>
+      </div>
+      <div class="section">
+        <h3>Ajouter</h3>
+        <textarea id="noteInput" placeholder="Note rapide (optionnelle)."></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="btn primary" id="noteAdd">Ajouter</button>
+          <button class="btn" id="noteClear">Vider</button>
+        </div>
+      </div>
+      <div style="height:10px"></div>
+      <div class="section">
+        <h3>Historique</h3>
+        <div id="notesList" class="small"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="tipsModal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <div class="mh" id="tipsTitle">Conseil</div>
+        <div class="small">Clique n’importe où pour fermer</div>
+      </div>
+      <div class="section">
+        <div id="tipsMsg" style="font-size:15px; line-height:1.55"></div>
+        <div class="small" style="margin-top:8px" id="tipsSub"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="exportModal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <div class="mh">Export</div>
+        <div class="small">Clique n’importe où pour fermer</div>
+      </div>
+      <div class="section">
+        <h3>Texte / JSON / CSV</h3>
+        <div class="row" style="margin-bottom:8px">
+          <button class="btn primary" id="expText">Texte</button>
+          <button class="btn" id="expJSON">JSON</button>
+          <button class="btn" id="expCSV">CSV</button>
+          <button class="btn" id="expCopy">Copier</button>
+        </div>
+        <textarea id="expOut" style="min-height:260px"></textarea>
+        <div class="small" style="margin-top:8px">Export = tâches + stats run (selon versions des parties suivantes).</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap" id="app">
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div class="left">
+        <button class="btn icon keepFocus" id="btnMenu" title="Menu gauche">≡</button>
+
+        <button class="btn keepFocus" id="btnTheme" title="Thème">
+          <span id="themeLabel">Pastel</span>
+        </button>
+
+        <button class="btn icon keepFocus" id="btnCounters" title="Compteurs">⌚</button>
+        <span class="pill hidden" id="pillTasks">0/0</span>
+        <span class="pill hidden" id="pillEto">0/0</span>
+        <span class="pill hidden" id="pillDone">0</span>
+        <span class="pill hidden" id="pillTimer">00:00</span>
+
+        <button class="btn icon keepFocus" id="btnListToggle" title="Liste">≣</button>
+        <button class="btn icon keepFocus" id="btnFocus" title="Focus">◐</button>
+      </div>
+
+      <div class="right">
+        <button class="btn icon keepFocus" id="btnRight" title="Panneau droit">▦</button>
+      </div>
+    </div>
+
+    <!-- HERO -->
+    <div class="hero">
+      <div class="title" id="appTitle">ELIMINATOR</div>
+      <div class="tag" id="tagline">Le chaos recule. Tu avances sans négocier.</div>
+    </div>
+
+    <!-- MAIN -->
+    <div class="main">
+      <!-- PROGRESS -->
+      <div class="barWrap">
+        <div class="barRow">
+          <div class="barLabel">Progression</div>
+          <div class="barLabel" id="barInfo">—</div>
+        </div>
+        <div class="bar" title="La barre commence à 100% et diminue">
+          <div class="barFill" id="taskBarFill" style="width:100%"></div>
+          <div class="barPct" id="taskBarPct">100%</div>
+        </div>
+      </div>
+
+      <!-- CURRENT TASK -->
+      <div class="current">
+        <div class="taskName" id="taskName">Aucune tâche</div>
+        <div class="chips" id="chips"></div>
+
+        <div class="actions">
+          <div class="roulette" id="btnRoulette" title="Roulette">
+            <div class="rouletteRing" aria-hidden="true"></div>
+            <div class="rouletteNeedle" aria-hidden="true"></div>
+            <div class="rouletteText">ROULETTE</div>
+          </div>
+
+          <div class="bomb" id="btnEtorion" title="Dégommer un étorion">
+            <div class="em">●</div>
+            <div class="label">
+              <span>Dégommer</span>
+              <small>1 étorion</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="miniRow">
+          <div class="miniIcon" id="btnUndo" title="Annuler">↶</div>
+          <div class="miniIcon miniLabel" id="btnNotes" title="Notes">Notes</div>
+          <div class="miniIcon" id="btnEditTask" title="Éditer">✎</div>
+          <div class="miniIcon" id="btnPause" title="Pause timer">⏸</div>
+        </div>
+
+        <div class="belowList" id="belowList">
+          <div class="belowHead">
+            <div class="h">Liste en cours</div>
+            <button class="btn" id="btnHideBelow">Masquer</button>
+          </div>
+          <div id="belowTasks"></div>
+        </div>
+
+        <div class="small" id="hintLine" style="text-align:center">
+          Une cible. Un geste. Le monde se range.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+/* =========================================================
+  PARTIE 1 — CORE
+  - state + storage
+  - helpers
+  - timers (run timer baseline)
+  - tasks minimal + progress + list
+  - drawers/modals skeleton
+  (Les parties 2-6 ajoutent/patchent beaucoup de fonctions.)
+========================================================= */
+
+const $ = (id)=>document.getElementById(id);
+const clamp = (n,a,b)=>Math.max(a, Math.min(b,n));
+const uid = ()=>Math.random().toString(36).slice(2,10)+"_"+Date.now().toString(36);
+const nowISO = ()=>new Date().toISOString();
+function dayKey(d=new Date()){
+  const y=d.getFullYear();
+  const m=String(d.getMonth()+1).padStart(2,"0");
+  const da=String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${da}`;
+}
+function fmtMMSS(ms){
+  const s = Math.floor(ms/1000);
+  const mm = String(Math.floor(s/60)).padStart(2,"0");
+  const ss = String(s%60).padStart(2,"0");
+  return `${mm}:${ss}`;
+}
+function plural(n, one, many){ return (n===1)? one : many; }
+function rand(n){ return Math.floor(Math.random()*n); }
+function escapeHTML(s){
+  return (s||"").replace(/[&<>"']/g, c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;" }[c]));
+}
+
+/* ---------- Storage ---------- */
+const LS_KEY = "eliminator_unified";
+const defaultState = {
+  theme: "pastel",            // light | dark | pastel | pastel-dark
+  focus: false,
+  showBelowList: true,
+  showCounters: false,
+  countersAutoHideSec: 10,
+
+  drawerW: 460,
+  rightW: 520,
+  activeTab: "inbox",
+  rightTab: "sets",
+
+  appearance: {
+    uiScale: 1.00,
+    titleScale: 1.16,
+    taskScale: 1.35,
+    borders: "soft",
+    buttons: "ghost",
+    radius: 6,
+    barH: 64,
+    chipH: 18,
+  },
+
+  timer: {
+    running: true,
+    startedAt: null,
+    pausedAt: null,
+    pausedTotal: 0,
+    pomodoroMin: 25,
+    pomodoroRunning: false,
+    pomodoroEndsAt: null
+  },
+
+  tasks: [],
+  baseline: { totalTasks:0, totalEtorions:0 },
+  currentTaskId: null,
+  currentTaskStart: null,
+
+  notes: [],
+  history: [],
+
+  stats: { etorionsDone: 0, tasksDone: 0 },
+  undo: [],
+
+  sets: { list: [], selectedId: null },
+
+  ui: { activeCats: [] }
+};
+
+function deepAssign(target, src){
+  for(const k in src){
+    if(src[k] && typeof src[k]==="object" && !Array.isArray(src[k]) && target[k]){
+      deepAssign(target[k], src[k]);
+    }else{
+      target[k] = src[k];
+    }
+  }
+}
+
+function seedState(s){
+  /* seed sets defaults (Set 1/Set 2) */
+  if(!s.sets || !Array.isArray(s.sets.list)) s.sets = {list:[], selectedId:null};
+  if(s.sets.list.length===0){
+    const mkSet = (title, unitName, unitCount, items)=>({
+      id: uid(),
+      title,
+      unitName,
+      unitCount,
+      items,
+      categories: [],
+      checks: {},
+      pinned: false,
+      order: Date.now()+Math.random()
+    });
+    const a = mkSet("Set 1", "Patient", 4, ["Voir", "Note", "Traitement", "Dossier"]);
+    const b = mkSet("Set 2", "Patient", 6, ["Voir", "Note", "Ordonnance", "Dossier"]);
+    s.sets.list = [a,b];
+    s.sets.selectedId = a.id;
+  }else{
+    if(!s.sets.selectedId) s.sets.selectedId = s.sets.list[0]?.id || null;
+  }
+
+  s.undo ||= [];
+  s.ui ||= { activeCats: [] };
+  return s;
+}
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(!raw) return seedState(structuredClone(defaultState));
+    const parsed = JSON.parse(raw);
+    const merged = structuredClone(defaultState);
+    deepAssign(merged, parsed);
+    return seedState(merged);
+  }catch(e){
+    return seedState(structuredClone(defaultState));
+  }
+}
+let state = loadState();
+function saveState(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+/* ---------- Appearance ---------- */
+function applyAppearance(){
+  document.body.setAttribute("data-theme", state.theme);
+  document.body.setAttribute("data-borders", state.appearance.borders || "soft");
+  document.body.setAttribute("data-buttons", state.appearance.buttons || "ghost");
+
+  document.documentElement.style.setProperty("--uiScale", String(state.appearance.uiScale ?? 1));
+  document.documentElement.style.setProperty("--titleScale", String(state.appearance.titleScale ?? 1.16));
+  document.documentElement.style.setProperty("--taskScale", String(state.appearance.taskScale ?? 1.35));
+  document.documentElement.style.setProperty("--radius", `${clamp(state.appearance.radius ?? 6, 0, 14)}px`);
+  document.documentElement.style.setProperty("--barH", `${clamp(state.appearance.barH ?? 64, 40, 120)}px`);
+  document.documentElement.style.setProperty("--chipH", `${clamp(state.appearance.chipH ?? 18, 12, 28)}px`);
+  document.documentElement.style.setProperty("--drawerW", `${clamp(state.drawerW||460, 340, 920)}px`);
+  document.documentElement.style.setProperty("--rightW", `${clamp(state.rightW||520, 340, 980)}px`);
+
+  $("themeLabel").textContent = ({
+    "light":"Clair", "dark":"Sombre", "pastel":"Pastel", "pastel-dark":"Pastel sombre"
+  }[state.theme] || "Thème");
+}
+
+/* ---------- Modals ---------- */
+function openModal(id){
+  $("modalBack").style.display = "block";
+  $(id).style.display = "flex";
+}
+function closeAllModals(){
+  ["notesModal","tipsModal","exportModal","statsModal"].forEach(id=>{
+    const el = $(id);
+    if(el) el.style.display = "none";
+  });
+  $("modalBack").style.display = "none";
+}
+$("modalBack").addEventListener("click", closeAllModals);
+["notesModal","tipsModal","exportModal"].forEach(id=>{
+  const el = $(id);
+  el.addEventListener("click", closeAllModals);
+});
+
+/* ---------- Drawers ---------- */
+function openDrawer(){
+  $("drawerBack").classList.add("show");
+  $("drawer").classList.add("open");
+  renderDrawer();
+}
+function closeDrawer(){
+  $("drawerBack").classList.remove("show");
+  $("drawer").classList.remove("open");
+}
+function openRight(){
+  $("rightBack").classList.add("show");
+  $("rightPanel").classList.add("open");
+  renderRight();
+}
+function closeRight(){
+  $("rightBack").classList.remove("show");
+  $("rightPanel").classList.remove("open");
+}
+
+/* resizers */
+function initResizer(resId, which){
+  const res = $(resId);
+  let dragging=false, startX=0, startW=0;
+  res.addEventListener("mousedown",(e)=>{
+    dragging=true; startX=e.clientX;
+    startW=clamp(which==="left" ? (state.drawerW||460) : (state.rightW||520), 340, 980);
+    e.preventDefault();
+  });
+  window.addEventListener("mousemove",(e)=>{
+    if(!dragging) return;
+    const dx = e.clientX - startX;
+    if(which==="left") state.drawerW = clamp(startW + dx, 340, 980);
+    else state.rightW = clamp(startW - dx, 340, 980);
+    applyAppearance();
+  });
+  window.addEventListener("mouseup",()=>{
+    if(!dragging) return;
+    dragging=false;
+    saveState();
+  });
+}
+initResizer("drawerResizer","left");
+initResizer("rightResizer","right");
+
+/* ---------- Tasks core (minimal base, enrichi ensuite) ---------- */
+function activeTasks(){ return state.tasks.filter(t=>t && !t.done); }
+function getTaskById(id){ return state.tasks.find(t=>t.id===id) || null; }
+
+function sortTasks(list){
+  return [...list].sort((a,b)=>{
+    if(a.pinned && !b.pinned) return -1;
+    if(!a.pinned && b.pinned) return 1;
+    return (a.createdAt||"").localeCompare(b.createdAt||"");
+  });
+}
+function setCurrentTask(id){
+  state.currentTaskId = id;
+  state.currentTaskStart = Date.now();
+  if(!state.timer.startedAt) state.timer.startedAt = Date.now();
+}
+function ensureCurrentTask(){
+  const list = activeTasks();
+  if(list.length===0){ state.currentTaskId=null; return; }
+  const cur = getTaskById(state.currentTaskId);
+  if(!cur || cur.done) setCurrentTask(list[0].id);
+}
+
+function recomputeBaselineIfNeeded(){
+  if(state.baseline.totalTasks===0 && state.tasks.length>0){
+    const a = activeTasks();
+    state.baseline.totalTasks = a.length;
+    state.baseline.totalEtorions = a.reduce((x,t)=>x+(t.etorionsTotal||1),0);
+  }
+}
+function computeProgress(){
+  const baseT = state.baseline.totalTasks || 0;
+  const baseE = state.baseline.totalEtorions || 0;
+  const rem = activeTasks();
+  const remT = rem.length;
+  const remE = rem.reduce((x,t)=>x+(t.etorionsLeft ?? (t.etorionsTotal||1)),0);
+  const pct = (baseT<=0) ? 100 : clamp(Math.round((remT/baseT)*100), 0, 100);
+  return { baseT, baseE, remT, remE, pct };
+}
+
+function roulettePick(){
+  const list = sortTasks(activeTasks());
+  if(list.length===0) return null;
+  const pinned = list.filter(t=>t.pinned);
+  const pool = pinned.length ? pinned : list;
+  return pool[rand(pool.length)];
+}
+
+function pushUndo(label){
+  state.undo.unshift({
+    label,
+    at: Date.now(),
+    tasks: structuredClone(state.tasks),
+    baseline: structuredClone(state.baseline),
+    currentTaskId: state.currentTaskId,
+    stats: structuredClone(state.stats)
+  });
+  state.undo = state.undo.slice(0, 12);
+}
+function undo(){
+  const snap = state.undo.shift();
+  if(!snap) return;
+  state.tasks = snap.tasks;
+  state.baseline = snap.baseline;
+  state.currentTaskId = snap.currentTaskId;
+  state.stats = snap.stats;
+  saveState();
+  renderAll();
+}
+
+/* etorion */
+function degommeEtorion(){
+  const t = getTaskById(state.currentTaskId);
+  if(!t || t.done) return;
+  pushUndo("etorion");
+  const total = t.etorionsTotal||1;
+  t.etorionsLeft = (typeof t.etorionsLeft==="number") ? t.etorionsLeft : total;
+  t.etorionsLeft = clamp(t.etorionsLeft-1, 0, 99);
+  state.stats.etorionsDone = (state.stats.etorionsDone||0)+1;
+  if(t.etorionsLeft<=0) completeTask(t.id);
+  saveState();
+  renderAll();
+}
+function completeTask(id){
+  const t = getTaskById(id);
+  if(!t || t.done) return;
+  pushUndo("taskComplete");
+  t.done = true;
+  t.doneAt = nowISO();
+  state.stats.tasksDone = (state.stats.tasksDone||0)+1;
+  ensureCurrentTask();
+  saveState();
+  renderAll();
+}
+
+/* ---------- Notes ---------- */
+function addNote(text){
+  const t = (text||"").trim();
+  if(!t) return;
+  state.notes.unshift({ id: uid(), text: t, at: nowISO() });
+  state.notes = state.notes.slice(0,200);
+}
+function renderNotes(){
+  const list = state.notes || [];
+  if(list.length===0){ $("notesList").innerHTML = `<div class="small">Aucune note.</div>`; return; }
+  $("notesList").innerHTML = list.slice(0,80).map(n=>{
+    const dt = new Date(n.at);
+    const stamp = dt.toLocaleString("fr-BE",{hour:"2-digit",minute:"2-digit", day:"2-digit", month:"2-digit"});
+    return `<div style="padding:8px 6px; border-bottom:1px solid var(--lineA)">
+      <div style="font-family:var(--mono); opacity:.72; font-size:11px; letter-spacing:.06em">${stamp}</div>
+      <div style="white-space:pre-wrap; font-size:13px">${escapeHTML(n.text)}</div>
+    </div>`;
+  }).join("");
+}
+
+/* ---------- Counters / Timer ---------- */
+let countersTimer=null, timerInterval=null;
+function setCountersVisible(on, autoHide=true){
+  state.showCounters = !!on;
+  const pills = ["pillTasks","pillEto","pillDone","pillTimer"].map($);
+  pills.forEach(p=>p.classList.toggle("hidden", !state.showCounters));
+  saveState();
+
+  if(countersTimer) clearTimeout(countersTimer);
+  if(on && autoHide){
+    countersTimer = setTimeout(()=>{
+      state.showCounters = false;
+      pills.forEach(p=>p.classList.add("hidden"));
+      saveState();
+    }, clamp(state.countersAutoHideSec||10, 3, 30)*1000);
+  }
+}
+function timerNowMs(){
+  if(!state.timer.startedAt) return 0;
+  const now = Date.now();
+  const paused = state.timer.pausedTotal || 0;
+  const extraPaused = state.timer.pausedAt ? (now - state.timer.pausedAt) : 0;
+  return Math.max(0, now - state.timer.startedAt - paused - extraPaused);
+}
+function renderTimer(){
+  $("pillTimer").textContent = fmtMMSS(timerNowMs());
+}
+function togglePause(){
+  if(!state.timer.startedAt) state.timer.startedAt = Date.now();
+  if(state.timer.pausedAt){
+    state.timer.pausedTotal = (state.timer.pausedTotal||0) + (Date.now() - state.timer.pausedAt);
+    state.timer.pausedAt = null;
+    state.timer.running = true;
+  }else{
+    state.timer.pausedAt = Date.now();
+    state.timer.running = false;
+  }
+  saveState();
+  renderAll();
+}
+function startTimerLoop(){
+  if(timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(()=>{
+    if(state.showCounters) renderTimer();
+    $("btnPause").textContent = state.timer.pausedAt ? "▶" : "⏸";
+  }, 500);
+}
+
+/* ---------- Render ---------- */
+function renderHUD(){
+  recomputeBaselineIfNeeded();
+  const p = computeProgress();
+  $("pillTasks").textContent = `${p.remT}/${p.baseT}`;
+  $("pillEto").textContent = `${p.remE}/${p.baseE}`;
+  const done = (p.baseT - p.remT);
+  $("pillDone").textContent = `${done}`;
+}
+function renderProgress(){
+  const p = computeProgress();
+  $("taskBarFill").style.width = `${p.pct}%`;
+  $("taskBarPct").textContent = `${p.pct}%`;
+  $("barInfo").textContent = `${p.remT} restantes / ${p.baseT}`;
+}
+function renderCurrent(){
+  ensureCurrentTask();
+  const t = getTaskById(state.currentTaskId);
+  if(!t){
+    $("taskName").textContent = "Aucune tâche";
+    $("chips").innerHTML = "";
+    $("btnEtorion").style.opacity = 0.45;
+    $("btnEtorion").style.pointerEvents = "none";
+    return;
+  }
+  $("btnEtorion").style.opacity = 1;
+  $("btnEtorion").style.pointerEvents = "auto";
+  $("taskName").textContent = t.title;
+
+  const total = t.etorionsTotal || 1;
+  const left = (typeof t.etorionsLeft==="number") ? t.etorionsLeft : total;
+  const chips = [];
+  for(let i=0;i<total;i++){
+    chips.push(`<div class="chip ${i<left?"on":""}"></div>`);
+  }
+  $("chips").innerHTML = chips.join("");
+}
+function applyFocus(){
+  const app = $("app");
+  if(state.focus) app.classList.add("focusOn");
+  else app.classList.remove("focusOn");
+}
+function applyListVisible(){
+  $("belowList").classList.toggle("show", !!state.showBelowList);
+}
+function renderBelowList(){
+  const box = $("belowTasks");
+  const list = sortTasks(activeTasks());
+  if(list.length===0){ box.innerHTML = `<div class="small">Aucune tâche.</div>`; return; }
+
+  box.innerHTML = list.slice(0,80).map(t=>{
+    const et = t.etorionsTotal||1;
+    const left = t.etorionsLeft??et;
+    const isCur = t.id===state.currentTaskId;
+    return `
+      <div class="taskRow" style="${isCur?"background:linear-gradient(180deg,var(--glass2),transparent); border-radius:var(--radius2); border:1px solid var(--lineA)":""}">
+        <div class="t">${escapeHTML(t.title)}</div>
+        <div class="meta">${left}/${et}</div>
+        <div class="tools">
+          <div class="toolBtn" data-act="pin" data-id="${t.id}" title="Épingler">${t.pinned?"■":"□"}</div>
+          <div class="toolBtn" data-act="go" data-id="${t.id}" title="Cibler">◎</div>
+          <div class="toolBtn" data-act="done" data-id="${t.id}" title="Finir">✓</div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  box.querySelectorAll(".toolBtn").forEach(b=>{
+    b.onclick = ()=>{
+      const id = b.getAttribute("data-id");
+      const act = b.getAttribute("data-act");
+      const t = getTaskById(id);
+      if(!t) return;
+      pushUndo("listAction");
+      if(act==="pin") t.pinned = !t.pinned;
+      if(act==="go") setCurrentTask(id);
+      if(act==="done") completeTask(id);
+      saveState();
+      renderAll();
+    };
+  });
+}
+
+function renderAll(){
+  applyAppearance();
+  applyFocus();
+
+  recomputeBaselineIfNeeded();
+  ensureCurrentTask();
+
+  renderHUD();
+  renderProgress();
+  renderCurrent();
+  renderBelowList();
+  applyListVisible();
+  setCountersVisible(state.showCounters, false);
+
+  $("btnUndo").style.opacity = state.undo.length ? 1 : 0.45;
+  $("btnUndo").style.pointerEvents = state.undo.length ? "auto" : "none";
+
+  $("btnPause").textContent = state.timer.pausedAt ? "▶" : "⏸";
+}
+
+/* ---------- Drawer / Right panel minimal (Parties 2-6 enrichissent) ---------- */
+const TAB_DEFS = [
+  { key:"inbox", label:"Inbox" },
+  { key:"liste", label:"Liste" },
+  { key:"prefs", label:"Préférences" },
+  { key:"hist", label:"Stats" }
+];
+function buildTabs(){
+  const el = $("tabs");
+  el.innerHTML = "";
+  TAB_DEFS.forEach(t=>{
+    const b = document.createElement("div");
+    b.className = "tab"+(state.activeTab===t.key?" active":"");
+    b.textContent = t.label;
+    b.onclick = ()=>{ state.activeTab=t.key; saveState(); renderDrawer(); };
+    el.appendChild(b);
+  });
+}
+function mkSection(title){
+  const s = document.createElement("div");
+  s.className = "section";
+  const h = document.createElement("h3");
+  h.textContent = title;
+  s.appendChild(h);
+  return s;
+}
+function viewInbox(){
+  const wrap = document.createElement("div");
+
+  const s1 = mkSection("Importer des tâches");
+  const ta = document.createElement("textarea");
+  ta.placeholder = "Colle une liste:\n\nADMIN\n- Mail X 2\n- Appeler Y 1\n\nCLINIQUE\n- Rapport Z 6";
+  s1.appendChild(ta);
+
+  const row = document.createElement("div");
+  row.className = "row";
+  row.style.marginTop = "8px";
+
+  const btn = document.createElement("button");
+  btn.className = "btn primary";
+  btn.textContent = "Importer";
+  btn.onclick = ()=>{
+    const text = ta.value||"";
+    const items = importFromInbox(text);
+    if(items.length===0) return;
+    pushUndo("import");
+    state.tasks.push(...items);
+    state.baseline.totalTasks = activeTasks().length;
+    state.baseline.totalEtorions = activeTasks().reduce((a,t)=>a+(t.etorionsTotal||1),0);
+    ensureCurrentTask();
+    saveState();
+    renderAll();
+    ta.value = "";
+  };
+
+  const demo = document.createElement("button");
+  demo.className = "btn";
+  demo.textContent = "Exemple";
+  demo.onclick = ()=>{
+    ta.value =
+`ADMIN
+- Répondre à X 2
+- Téléphoner à Y 1
+
+CLINIQUE
+- Rapport Z 6
+- Appeler médecin traitant 1
+
+PERSO
+- Lessive 2
+- Ranger sac 2`;
+  };
+
+  row.appendChild(btn);
+  row.appendChild(demo);
+  s1.appendChild(row);
+
+  wrap.appendChild(s1);
+  return wrap;
+}
+
+/* parsing tâches */
+function isAllCapsLine(line){
+  const t = line.trim();
+  if(!t) return false;
+  const hasLetters = /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(t);
+  if(!hasLetters) return false;
+  return t === t.toUpperCase() && t.length <= 90;
+}
+function parseTaskLine(line){
+  const raw = line.trim();
+  if(!raw) return null;
+  const cleaned = raw.replace(/^[-*•\s]+/, "").trim();
+  if(!cleaned) return null;
+  let et = null;
+  let title = cleaned;
+  const m1 = cleaned.match(/^(.*?)(?:\s*[-–—]\s*|\s+)(\d+)\s*$/);
+  if(m1){
+    title = m1[1].trim();
+    et = parseInt(m1[2],10);
+  }
+  title = title.replace(/\s+/g," ").trim();
+  if(!title) return null;
+  if(et!==null) et = clamp(et, 1, 99);
+  return {title, etorions: et};
+}
+function importFromInbox(text){
+  const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>0);
+  let cat = "INBOX";
+  const out = [];
+  for(const line of lines){
+    if(isAllCapsLine(line)){ cat = line.trim().toUpperCase(); continue; }
+    const parsed = parseTaskLine(line);
+    if(!parsed) continue;
+    out.push({
+      id: uid(),
+      title: parsed.title,
+      cat,
+      etorionsTotal: parsed.etorions ?? 1,
+      etorionsLeft: parsed.etorions ?? 1,
+      pinned: false,
+      done: false,
+      createdAt: nowISO(),
+      doneAt: null
+    });
+  }
+  return out;
+}
+
+function viewListe(){
+  const wrap = document.createElement("div");
+  const s = mkSection("Toutes les tâches");
+  const list = document.createElement("div");
+  const all = sortTasks(state.tasks.filter(t=>!t.done));
+  if(all.length===0){
+    list.innerHTML = `<div class="small">Rien ici. Importe via Inbox.</div>`;
+  }else{
+    list.innerHTML = all.slice(0,200).map(t=>{
+      const et = t.etorionsTotal||1;
+      const left = t.etorionsLeft??et;
+      return `
+      <div class="taskRow">
+        <div class="t">${escapeHTML(t.title)} <span class="small">[${escapeHTML(t.cat||"INBOX")}]</span></div>
+        <div class="meta">${left}/${et}</div>
+        <div class="tools">
+          <div class="toolBtn" data-act="pin" data-id="${t.id}" title="Épingler">${t.pinned?"■":"□"}</div>
+          <div class="toolBtn" data-act="go" data-id="${t.id}" title="Cibler">◎</div>
+          <div class="toolBtn" data-act="done" data-id="${t.id}" title="Finir">✓</div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+  s.appendChild(list);
+  list.querySelectorAll(".toolBtn").forEach(b=>{
+    b.onclick = ()=>{
+      const id = b.getAttribute("data-id");
+      const act = b.getAttribute("data-act");
+      const t = getTaskById(id);
+      if(!t) return;
+      pushUndo("listeAction");
+      if(act==="pin") t.pinned = !t.pinned;
+      if(act==="go") setCurrentTask(id);
+      if(act==="done") completeTask(id);
+      saveState();
+      renderAll();
+      renderDrawer();
+    };
+  });
+  wrap.appendChild(s);
+  return wrap;
+}
+
+function viewPrefs(){
+  const wrap = document.createElement("div");
+  const s = mkSection("Préférences (base)");
+  const row = document.createElement("div");
+  row.className="row";
+
+  const theme = document.createElement("select");
+  ["pastel","pastel-dark","light","dark"].forEach(v=>{
+    const op = document.createElement("option"); op.value=v; op.textContent=v;
+    if(state.theme===v) op.selected=true;
+    theme.appendChild(op);
+  });
+  theme.onchange = ()=>{
+    state.theme = theme.value;
+    saveState();
+    renderAll();
+  };
+
+  const barH = document.createElement("input");
+  barH.type="number"; barH.min="40"; barH.max="140"; barH.step="1";
+  barH.value = String(state.appearance.barH||64);
+  barH.onchange = ()=>{
+    state.appearance.barH = clamp(parseInt(barH.value,10)||64, 40, 140);
+    saveState();
+    renderAll();
+  };
+
+  const btn = document.createElement("button");
+  btn.className="btn primary";
+  btn.textContent="Ouvrir export";
+  btn.onclick = ()=>{ openModal("exportModal"); renderExport("text"); };
+
+  row.appendChild(theme);
+  row.appendChild(barH);
+  row.appendChild(btn);
+  s.appendChild(row);
+
+  wrap.appendChild(s);
+  return wrap;
+}
+
+function viewHist(){
+  const wrap = document.createElement("div");
+  const s = mkSection("Stats (simple)");
+  const p = computeProgress();
+  s.appendChild(document.createElement("div")).className="small";
+  s.lastChild.textContent = `${(p.baseT-p.remT)} faites · ${p.remT} restantes · ${state.stats.etorionsDone||0} étorions.`;
+  wrap.appendChild(s);
+  return wrap;
+}
+
+function renderDrawer(){
+  buildTabs();
+  const body = $("drawerBody");
+  body.innerHTML = "";
+  if(state.activeTab==="inbox") body.appendChild(viewInbox());
+  if(state.activeTab==="liste") body.appendChild(viewListe());
+  if(state.activeTab==="prefs") body.appendChild(viewPrefs());
+  if(state.activeTab==="hist") body.appendChild(viewHist());
+}
+
+/* right panel (placeholder enrichi plus tard) */
+const RIGHT_TABS = [
+  { key:"sets", label:"Sets" },
+  { key:"emotions", label:"Émotions" },
+  { key:"habits", label:"Habitudes" }
+];
+function buildRightTabs(){
+  const el = $("rightTabs");
+  el.innerHTML = "";
+  RIGHT_TABS.forEach(t=>{
+    const b = document.createElement("div");
+    b.className = "tab"+(state.rightTab===t.key?" active":"");
+    b.textContent = t.label;
+    b.onclick = ()=>{ state.rightTab=t.key; saveState(); renderRight(); };
+    el.appendChild(b);
+  });
+}
+function viewRightPlaceholder(title){
+  const s = mkSection(title);
+  s.appendChild(document.createElement("div")).className="small";
+  s.lastChild.textContent = "Cette section est enrichie par les parties 2→6.";
+  return s;
+}
+function renderRight(){
+  buildRightTabs();
+  const body = $("rightBody");
+  body.innerHTML = "";
+  if(state.rightTab==="sets") body.appendChild(viewRightPlaceholder("Sets"));
+  if(state.rightTab==="emotions") body.appendChild(viewRightPlaceholder("Émotions"));
+  if(state.rightTab==="habits") body.appendChild(viewRightPlaceholder("Habitudes"));
+}
+
+/* ---------- Export (base) ---------- */
+let exportMode = "text";
+function tasksAsText(){
+  const act = sortTasks(activeTasks());
+  const byCat = {};
+  act.forEach(t=>{
+    const c = (t.cat||"INBOX").trim() || "INBOX";
+    (byCat[c] ||= []).push(t);
+  });
+  const cats = Object.keys(byCat).sort((a,b)=>a.localeCompare(b));
+  const lines = [];
+  cats.forEach(c=>{
+    lines.push(c);
+    byCat[c].forEach(t=>{
+      const et = t.etorionsTotal||1;
+      const left = t.etorionsLeft ?? et;
+      lines.push(`- ${t.title} — ${left}/${et}`);
+    });
+    lines.push("");
+  });
+  return lines.join("\n").trim();
+}
+function tasksAsCSV(){
+  const rows = [["title","cat","etorions_total","etorions_left","pinned","done","createdAt","doneAt"]];
+  state.tasks.forEach(t=>{
+    rows.push([
+      t.title||"",
+      t.cat||"",
+      String(t.etorionsTotal||1),
+      String(t.etorionsLeft ?? (t.etorionsTotal||1)),
+      t.pinned? "1":"0",
+      t.done? "1":"0",
+      t.createdAt||"",
+      t.doneAt||""
+    ]);
+  });
+  return rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(",")).join("\n");
+}
+function renderExport(mode){
+  exportMode = mode || exportMode;
+  let out = "";
+  if(exportMode==="text") out = tasksAsText();
+  if(exportMode==="json") out = JSON.stringify({ meta:{ exportedAt: nowISO(), key: LS_KEY }, state }, null, 2);
+  if(exportMode==="csv") out = tasksAsCSV();
+  $("expOut").value = out;
+}
+$("expText").onclick = ()=>renderExport("text");
+$("expJSON").onclick = ()=>renderExport("json");
+$("expCSV").onclick = ()=>renderExport("csv");
+$("expCopy").onclick = async ()=>{
+  try{
+    await navigator.clipboard.writeText($("expOut").value||"");
+    $("expCopy").textContent = "Copié";
+    setTimeout(()=>$("expCopy").textContent="Copier", 900);
+  }catch(e){
+    $("expCopy").textContent = "Échec";
+    setTimeout(()=>$("expCopy").textContent="Copier", 900);
+  }
+};
+
+/* ---------- Notes modal controls ---------- */
+$("noteAdd").onclick = (e)=>{
+  e.stopPropagation();
+  addNote($("noteInput").value);
+  $("noteInput").value = "";
+  saveState();
+  renderNotes();
+};
+$("noteClear").onclick = (e)=>{
+  e.stopPropagation();
+  if(!confirm("Vider toutes les notes ?")) return;
+  state.notes = [];
+  saveState();
+  renderNotes();
+};
+
+/* ---------- Controls wiring ---------- */
+$("btnMenu").onclick = (e)=>{ e.stopPropagation(); openDrawer(); };
+$("drawerClose").onclick = (e)=>{ e.stopPropagation(); closeDrawer(); };
+$("drawerBack").onclick = closeDrawer;
+
+$("btnRight").onclick = (e)=>{ e.stopPropagation(); openRight(); };
+$("rightClose").onclick = (e)=>{ e.stopPropagation(); closeRight(); };
+$("rightBack").onclick = closeRight;
+
+$("btnTheme").onclick = ()=>{
+  const order = ["pastel","pastel-dark","light","dark"];
+  const i = order.indexOf(state.theme);
+  state.theme = order[(i+1+order.length)%order.length];
+  saveState();
+  renderAll();
+};
+
+$("btnCounters").onclick = ()=>{
+  const will = !state.showCounters;
+  setCountersVisible(will, true);
+};
+
+$("btnListToggle").onclick = ()=>{
+  state.showBelowList = !state.showBelowList;
+  saveState();
+  renderAll();
+};
+$("btnHideBelow").onclick = ()=>{
+  state.showBelowList = false;
+  saveState();
+  renderAll();
+};
+
+$("btnFocus").onclick = ()=>{
+  state.focus = !state.focus;
+  saveState();
+  renderAll();
+};
+
+$("btnRoulette").onclick = ()=>{
+  const btn = $("btnRoulette");
+  btn.classList.remove("rouletteSpin");
+  void btn.offsetWidth;
+  btn.classList.add("rouletteSpin");
+
+  const pick = roulettePick();
+  if(!pick) return;
+  setTimeout(()=>{
+    setCurrentTask(pick.id);
+    saveState();
+    renderAll();
+  }, 520);
+};
+
+$("btnEtorion").onclick = degommeEtorion;
+$("btnUndo").onclick = (e)=>{ e.stopPropagation(); undo(); };
+
+$("btnNotes").onclick = (e)=>{
+  e.stopPropagation();
+  renderNotes();
+  openModal("notesModal");
+};
+
+$("btnEditTask").onclick = ()=>{
+  // éditeur complet dans parties suivantes ; ici: mini prompt
+  const t = getTaskById(state.currentTaskId);
+  if(!t) return;
+  const nt = prompt("Titre", t.title);
+  if(nt===null) return;
+  pushUndo("editTitle");
+  t.title = (nt||"").trim() || t.title;
+  saveState();
+  renderAll();
+};
+
+$("btnPause").onclick = togglePause;
+
+document.addEventListener("keydown",(e)=>{
+  if(e.key==="Escape"){
+    closeAllModals();
+    closeDrawer();
+    closeRight();
+  }
+});
+
+/* ---------- Boot ---------- */
+(function boot(){
+  applyAppearance();
+  if(state.timer.running && !state.timer.startedAt) state.timer.startedAt = Date.now();
+  setCountersVisible(!!state.showCounters, false);
+  ensureCurrentTask();
+  renderAll();
+  startTimerLoop();
+})();
+  </script>
+
+<!-- FIN PARTIE 1 : NE PAS FERMER body/html ICI -->
+
+  <!-- ===========================
+PARTIE 2 / 6 — UI (bar + pomodoro + listes) + préférences (style) + catégories
+À coller APRÈS la PARTIE 1 (dans le même fichier), sans rien modifier au-dessus.
+=========================== -->
+
+<script>
+/* ------------------------------------------------------------------
+  PARTIE 2/6 suppose que PARTIE 1 a déjà défini:
+  - helpers: $, clamp, uid, nowISO, dayKey, escapeHTML, fmtMMSS
+  - state + saveState/loadState + deepAssign + defaultState (ou équivalent)
+  - structure HTML: #app, #topbar, #drawer/#drawerBack/#drawerBody/#tabs, #rightPanel/#rightBack/#rightBody/#rightTabs
+  - éléments main: #taskName, #chips, #taskBarFill, #taskBarPct (si tu l'as gardé), #belowList/#belowTasks
+  - boutons: #btnMenu #drawerClose #btnRight #rightClose #btnTheme #btnFocus #btnRoulette #btnEtorion #btnUndo #btnNotes #btnPause
+  - modals: #modalBack + openModal/closeAllModals (ou similaires)
+------------------------------------------------------------------ */
+
+/* =========================
+   1) Couleurs lisibles + thèmes (clair / sombre / pastel clair / pastel sombre)
+   - On évite le gris pâle illisible
+   - Accent ocre par défaut (barre progression)
+========================= */
+
+const THEME_PRESETS = {
+  light: {
+    bg:"#f4f6fb", fg:"#0d1321",
+    muted:"rgba(13,19,33,.72)",
+    glass:"rgba(255,255,255,.62)",
+    glass2:"rgba(255,255,255,.40)",
+    line:"rgba(13,19,33,.16)",
+    shadow:"0 18px 60px rgba(0,0,0,.12)",
+    accent:"rgba(210,140,40,.20)",   // ocre
+    accent2:"rgba(210,140,40,.40)"
+  },
+  dark: {
+    bg:"#0b0f17", fg:"#edf2ff",
+    muted:"rgba(237,242,255,.74)",
+    glass:"rgba(18,24,38,.62)",
+    glass2:"rgba(18,24,38,.40)",
+    line:"rgba(237,242,255,.16)",
+    shadow:"0 18px 80px rgba(0,0,0,.36)",
+    accent:"rgba(210,140,40,.18)",
+    accent2:"rgba(210,140,40,.34)"
+  },
+  pastelLight: {
+    bg:"#f7f5ff", fg:"#0f1322",
+    muted:"rgba(15,19,34,.72)",
+    glass:"rgba(255,255,255,.70)",
+    glass2:"rgba(255,255,255,.46)",
+    line:"rgba(15,19,34,.14)",
+    shadow:"0 18px 60px rgba(35,20,80,.10)",
+    accent:"rgba(240,170,70,.22)",     // ocre pastel
+    accent2:"rgba(240,170,70,.46)"
+  },
+  pastelDark: {
+    bg:"#151327", fg:"#f4f2ff",
+    muted:"rgba(244,242,255,.78)",
+    glass:"rgba(28,25,54,.62)",
+    glass2:"rgba(28,25,54,.40)",
+    line:"rgba(244,242,255,.16)",
+    shadow:"0 18px 80px rgba(0,0,0,.35)",
+    accent:"rgba(240,170,70,.18)",
+    accent2:"rgba(240,170,70,.36)"
+  }
+};
+
+// état: state.themeMode = "light" | "dark" | "pastelLight" | "pastelDark"
+if(!state.themeMode){
+  // rétrocompat: si state.theme existait
+  state.themeMode = (state.theme==="dark") ? "dark" : "light";
+  delete state.theme;
+  saveState();
+}
+
+function applyThemePreset(){
+  const preset = THEME_PRESETS[state.themeMode] || THEME_PRESETS.light;
+  const root = document.documentElement;
+
+  root.style.setProperty("--bg", preset.bg);
+  root.style.setProperty("--fg", preset.fg);
+  root.style.setProperty("--muted", preset.muted);
+  root.style.setProperty("--glass", preset.glass);
+  root.style.setProperty("--glass2", preset.glass2);
+  root.style.setProperty("--lineA", preset.line);
+  root.style.setProperty("--shadow", preset.shadow);
+
+  // accent interface
+  root.style.setProperty("--accent", preset.accent);
+  root.style.setProperty("--accent2", preset.accent2);
+
+  // barre progression (plus visible)
+  root.style.setProperty("--barAccent", preset.accent);
+  root.style.setProperty("--barAccent2", preset.accent2);
+
+  // data attr pour CSS (si PARTIE 1 les utilise)
+  document.body.setAttribute("data-theme", (state.themeMode.includes("dark") ? "dark" : "light"));
+}
+
+function themeLabel(){
+  const map = {
+    light:"Clair",
+    dark:"Sombre",
+    pastelLight:"Pastel clair",
+    pastelDark:"Pastel sombre"
+  };
+  return map[state.themeMode] || "Clair";
+}
+
+function cycleTheme(){
+  const order = ["pastelLight","pastelDark","light","dark"];
+  const i = order.indexOf(state.themeMode);
+  state.themeMode = order[(i+1+order.length)%order.length];
+  saveState();
+  renderAll();
+}
+
+/* =========================
+   2) Barre progression — grande + adaptable + épurée
+   - Tu voulais ~25% de l’écran: on fait “barArea” plus massive
+   - Et on enlève les textes au-dessus/au-dessous: info via compteurs
+========================= */
+
+if(!state.ui) state.ui = {};
+if(typeof state.ui.progressScale!=="number") state.ui.progressScale = 1.25; // 1.0..1.9
+if(typeof state.ui.barMinVh!=="number") state.ui.barMinVh = 8;            // hauteur min en vh
+if(typeof state.ui.barMaxVh!=="number") state.ui.barMaxVh = 16;           // hauteur max en vh
+
+function applyProgressSizing(){
+  // barH = clamp(minVH, base, maxVH) * scale
+  const minVh = clamp(state.ui.barMinVh||8, 6, 14);
+  const maxVh = clamp(state.ui.barMaxVh||16, 10, 24);
+  const sc = clamp(state.ui.progressScale||1.25, 0.9, 2.0);
+
+  // calc px from vh and clamp
+  const vh = window.innerHeight / 100;
+  const base = 11 * vh; // “base” ~ 11vh
+  const px = clamp(base, minVh*vh, maxVh*vh) * sc;
+
+  document.documentElement.style.setProperty("--barH", `${Math.round(px)}px`);
+}
+window.addEventListener("resize", applyProgressSizing);
+
+/* =========================
+   3) Pomodoro visible sous la barre + clic pour config (sans texte à taper)
+========================= */
+
+function ensurePomodoroDefaults(){
+  if(!state.timer) state.timer = { running:true, startedAt:null, pausedAt:null, pausedTotal:0, pomodoroMin:25, pomodoroRunning:false, pomodoroEndsAt:null };
+  if(typeof state.timer.pomodoroMin!=="number") state.timer.pomodoroMin = 25;
+}
+ensurePomodoroDefaults();
+
+function pomodoroLeftMs(){
+  if(!state.timer.pomodoroRunning || !state.timer.pomodoroEndsAt) return null;
+  return Math.max(0, state.timer.pomodoroEndsAt - Date.now());
+}
+function startPomodoro(min){
+  const m = clamp(parseInt(min,10)||state.timer.pomodoroMin||25, 5, 90);
+  state.timer.pomodoroMin = m;
+  state.timer.pomodoroRunning = true;
+  state.timer.pomodoroEndsAt = Date.now() + m*60*1000;
+  saveState();
+}
+function stopPomodoro(){
+  state.timer.pomodoroRunning = false;
+  state.timer.pomodoroEndsAt = null;
+  saveState();
+}
+
+function fmtMMSS_ceil(ms){
+  const s = Math.ceil(ms/1000);
+  const mm = String(Math.floor(s/60)).padStart(2,"0");
+  const ss = String(s%60).padStart(2,"0");
+  return `${mm}:${ss}`;
+}
+
+function tickPomodoro(){
+  const left = pomodoroLeftMs();
+  if(left===null) return;
+  if(left<=0){
+    stopPomodoro();
+    // mini feedback: pas de popup si tu préfères sobre — juste un petit “ding” visuel
+    state.ui.pomoFlashUntil = Date.now() + 1800;
+    saveState();
+  }
+}
+
+function buildPomodoroWidget(){
+  // inject une zone sous la barre si absente
+  if($("pomoWrap")) return;
+
+  const barWrap = document.querySelector(".barWrap");
+  if(!barWrap) return;
+
+  const pomo = document.createElement("div");
+  pomo.id = "pomoWrap";
+  pomo.style.marginTop = "12px";
+  pomo.style.display = "flex";
+  pomo.style.gap = "10px";
+  pomo.style.alignItems = "center";
+  pomo.style.justifyContent = "center";
+  pomo.style.flexWrap = "wrap";
+
+  // bouton principal (monochrome)
+  const btn = document.createElement("button");
+  btn.className = "btn";
+  btn.id = "pomoBtn";
+  btn.style.fontFamily = "var(--mono)";
+  btn.style.letterSpacing = ".02em";
+  btn.style.textTransform = "none";
+  btn.style.padding = "12px 14px";
+  btn.title = "Cliquer pour régler / démarrer / arrêter";
+
+  // mini actions (icônes)
+  const less = document.createElement("button");
+  less.className = "btn icon";
+  less.id = "pomoLess";
+  less.textContent = "−";
+  less.title = "Réduire (−5 min)";
+
+  const more = document.createElement("button");
+  more.className = "btn icon";
+  more.id = "pomoMore";
+  more.textContent = "+";
+  more.title = "Augmenter (+5 min)";
+
+  const play = document.createElement("button");
+  play.className = "btn icon";
+  play.id = "pomoPlay";
+  play.textContent = "▶";
+  play.title = "Démarrer";
+
+  const stop = document.createElement("button");
+  stop.className = "btn icon";
+  stop.id = "pomoStop";
+  stop.textContent = "■";
+  stop.title = "Stop";
+
+  pomo.appendChild(btn);
+  pomo.appendChild(less);
+  pomo.appendChild(more);
+  pomo.appendChild(play);
+  pomo.appendChild(stop);
+
+  barWrap.appendChild(pomo);
+
+  // handlers
+  $("pomoLess").onclick = ()=>{ state.timer.pomodoroMin = clamp((state.timer.pomodoroMin||25) - 5, 5, 90); saveState(); renderAll(); };
+  $("pomoMore").onclick = ()=>{ state.timer.pomodoroMin = clamp((state.timer.pomodoroMin||25) + 5, 5, 90); saveState(); renderAll(); };
+  $("pomoPlay").onclick = ()=>{ startPomodoro(state.timer.pomodoroMin||25); renderAll(); };
+  $("pomoStop").onclick = ()=>{ stopPomodoro(); renderAll(); };
+
+  $("pomoBtn").onclick = ()=>{
+    // clic = toggle (si en cours -> stop, sinon start)
+    if(state.timer.pomodoroRunning) stopPomodoro();
+    else startPomodoro(state.timer.pomodoroMin||25);
+    renderAll();
+  };
+}
+
+function renderPomodoroWidget(){
+  buildPomodoroWidget();
+  const btn = $("pomoBtn");
+  if(!btn) return;
+
+  const flash = state.ui.pomoFlashUntil && Date.now() < state.ui.pomoFlashUntil;
+
+  if(state.timer.pomodoroRunning){
+    const left = pomodoroLeftMs() ?? 0;
+    btn.textContent = `Pomodoro ${fmtMMSS_ceil(left)} · (${state.timer.pomodoroMin} min)`;
+    btn.style.boxShadow = flash ? "0 0 0 2px var(--barAccent2)" : "inset 0 0 0 1px var(--lineA)";
+  }else{
+    btn.textContent = `Pomodoro prêt · ${state.timer.pomodoroMin} min`;
+    btn.style.boxShadow = flash ? "0 0 0 2px var(--barAccent2)" : "inset 0 0 0 1px var(--lineA)";
+  }
+}
+
+/* =========================
+   4) Listes tâches — icônes monochromes + actions épurées
+   - pin/cible/éditer/finir/supprimer
+   - pas d’emojis couleur
+========================= */
+
+function iconPin(on){ return on ? "◆" : "◇"; }        // pin
+function iconTarget(){ return "◎"; }                  // target
+function iconEdit(){ return "✎"; }                    // edit (no color)
+function iconDone(){ return "✓"; }                    // done
+function iconTrash(){ return "⌫"; }                   // delete/backspace
+
+// helper categories
+function allCategories(){
+  const set = new Set();
+  (state.tasks||[]).forEach(t=>{
+    const c = (t.cat||"").trim();
+    if(c) set.add(c);
+  });
+  return Array.from(set).sort((a,b)=>a.localeCompare(b));
+}
+
+if(!state.filters) state.filters = {};
+if(!Array.isArray(state.filters.activeCats)) state.filters.activeCats = []; // si vide => tout
+
+function isCatActive(cat){
+  const arr = state.filters.activeCats || [];
+  if(arr.length===0) return true;
+  return arr.includes(cat);
+}
+
+function activeTasksFiltered(){
+  return (state.tasks||[]).filter(t=>!t.done && isCatActive((t.cat||"INBOX").trim()||"INBOX"));
+}
+
+/* IMPORTANT: si PARTIE 1 a déjà activeTasks(), on ne l’écrase pas.
+   On ajoute une variante filtrée et on l’utilise dans les rendus de liste. */
+
+/* =========================
+   5) “Préférences” (remplace flow) — plus de réglages utiles
+   - tailles, contrastes, densité, style boutons, bords, etc.
+========================= */
+
+if(!state.prefs) state.prefs = {};
+if(typeof state.prefs.uppercaseButtons!=="boolean") state.prefs.uppercaseButtons = false;
+if(typeof state.prefs.density!=="number") state.prefs.density = 1.0; // 0.85..1.15
+if(typeof state.prefs.textContrast!=="number") state.prefs.textContrast = 1.0; // 0.9..1.2
+if(typeof state.prefs.roundness!=="number") state.prefs.roundness = 0.45; // 0..1 (moins arrondi)
+
+function applyPrefsVisual(){
+  // densité (padding)
+  const d = clamp(state.prefs.density||1, 0.85, 1.15);
+  document.documentElement.style.setProperty("--uiScale", String(d));
+
+  // contraste texte (muted)
+  const tc = clamp(state.prefs.textContrast||1, 0.9, 1.2);
+  // on renforce le muted: plus proche du fg
+  // -> simple: on ajuste l’opacité du muted via variable “--mutedBoost”
+  document.documentElement.style.setProperty("--mutedBoost", String(tc));
+
+  // roundness: moins arrondi demandé
+  const r = clamp(state.prefs.roundness||0.45, 0, 1);
+  // radius min 2px max 10px
+  const px = Math.round(2 + r*8);
+  document.documentElement.style.setProperty("--radius", `${px}px`);
+  document.documentElement.style.setProperty("--radius2", `${Math.max(2, px-2)}px`);
+}
+
+/* =========================
+   6) Rendu: progression sans texte superflu + focus mode ajusté
+   - enlever barInfo si tu l’as gardé
+========================= */
+
+function renderProgressBig(){
+  // si PARTIE 1 a computeProgress() on l’utilise; sinon fallback simple
+  const compute = (typeof computeProgress==="function")
+    ? computeProgress
+    : ()=>({ pct:100, baseT:(state.tasks||[]).length, remT:activeTasksFiltered().length });
+
+  const p = compute();
+  if($("taskBarFill")) $("taskBarFill").style.width = `${p.pct}%`;
+
+  // optionnel: afficher % dans la barre (si tu l’as)
+  if($("taskBarPct")) $("taskBarPct").textContent = `${p.pct}%`;
+
+  // supprime/masque barInfo/barLabel si présent (tu voulais épurer)
+  if($("barInfo")) $("barInfo").textContent = "";
+  const labels = document.querySelectorAll(".barLabel");
+  labels.forEach(l=>{ l.style.display = "none"; });
+}
+
+function applyFocusStrict(){
+  // focus: conserver titre + barre + task + roulette + dégomme + (undo/notes/pause) + liste toggle à la place du “done”
+  // on n’impose pas ici: on ajoute juste une classe, le CSS fera le reste (PARTIE 3)
+  const app = $("app");
+  if(!app) return;
+  app.classList.toggle("focusOn", !!state.focus);
+}
+
+/* =========================
+   7) Drawer (gauche) — Categories filter + Inbox amélioré (sans texte, choix)
+========================= */
+
+// Petit panneau “Catégories actives”
+function viewCategoryFilter(){
+  const s = document.createElement("div");
+  s.className = "section";
+  const h = document.createElement("h3");
+  h.textContent = "Catégories (liste en cours)";
+  s.appendChild(h);
+
+  const cats = allCategories();
+  const note = document.createElement("div");
+  note.className = "small";
+  note.style.marginBottom="8px";
+  note.textContent = "Clique pour inclure/exclure. Si rien sélectionné → tout.";
+  s.appendChild(note);
+
+  const wrap = document.createElement("div");
+  wrap.style.display="flex";
+  wrap.style.flexWrap="wrap";
+  wrap.style.gap="8px";
+
+  const mkChip = (label, on)=>{
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.style.textTransform="none";
+    b.style.letterSpacing=".02em";
+    b.style.padding="8px 10px";
+    b.textContent = `${on ? "●" : "○"} ${label}`;
+    b.onclick = ()=>{
+      const arr = state.filters.activeCats || [];
+      const idx = arr.indexOf(label);
+      if(idx>=0) arr.splice(idx,1);
+      else arr.push(label);
+      state.filters.activeCats = arr;
+      saveState();
+      renderAll();
+      // re-render drawer if open
+      if(document.getElementById("drawer")?.classList.contains("open")) renderDrawer();
+    };
+    return b;
+  };
+
+  if(cats.length===0){
+    const empty = document.createElement("div");
+    empty.className="small";
+    empty.textContent="Aucune catégorie détectée (importe des tâches avec titres en MAJ ou cat).";
+    s.appendChild(empty);
+    return s;
+  }
+
+  cats.forEach(c=>{
+    wrap.appendChild(mkChip(c, isCatActive(c)));
+  });
+
+  // quick actions
+  const row = document.createElement("div");
+  row.className="row";
+  row.style.marginTop="10px";
+
+  const allBtn = document.createElement("button");
+  allBtn.className="btn primary";
+  allBtn.textContent="Tout";
+  allBtn.style.textTransform="none";
+  allBtn.onclick = ()=>{ state.filters.activeCats=[]; saveState(); renderAll(); renderDrawer(); };
+
+  const noneBtn = document.createElement("button");
+  noneBtn.className="btn";
+  noneBtn.textContent="Rien";
+  noneBtn.style.textTransform="none";
+  noneBtn.onclick = ()=>{ state.filters.activeCats=[...cats]; saveState(); renderAll(); renderDrawer(); };
+
+  row.appendChild(allBtn);
+  row.appendChild(noneBtn);
+
+  s.appendChild(wrap);
+  s.appendChild(row);
+  return s;
+}
+
+/* =========================
+   8) Hook renderAll: on ajoute nos steps sans casser PARTIE 1
+========================= */
+
+const __renderAll_prev = (typeof renderAll==="function") ? renderAll : null;
+
+// On “wrap” renderAll sans écraser le contenu de PARTIE 1:
+window.renderAll = function(){
+  // 1) renderAll original (PARTIE 1)
+  if(__renderAll_prev) __renderAll_prev();
+
+  // 2) notre couche
+  applyThemePreset();
+  applyPrefsVisual();
+  applyProgressSizing();
+
+  renderProgressBig();
+  renderPomodoroWidget();
+  applyFocusStrict();
+};
+
+// bouton thème (si existant)
+if($("btnTheme")){
+  $("btnTheme").onclick = ()=>{
+    cycleTheme();
+  };
+  // label non-majuscules si possible
+  const lbl = document.querySelector("#btnTheme span") || $("btnTheme");
+  if(lbl) lbl.textContent = themeLabel();
+}
+
+// focus (si existant)
+if($("btnFocus")){
+  $("btnFocus").onclick = ()=>{
+    state.focus = !state.focus;
+    saveState();
+    renderAll();
+  };
+}
+
+/* =========================
+   9) Timer loop: pomodoro + pause icon (sans casser PARTIE 1)
+========================= */
+
+let __p2_timerInterval = null;
+function startLoopPart2(){
+  if(__p2_timerInterval) clearInterval(__p2_timerInterval);
+  __p2_timerInterval = setInterval(()=>{
+    tickPomodoro();
+    // rafraîchit juste le widget
+    renderPomodoroWidget();
+    // pause icon (si présent)
+    if($("btnPause")) $("btnPause").textContent = (state.timer?.pausedAt ? "▶" : "⏸");
+    // label thème
+    const lbl = document.querySelector("#btnTheme span") || $("btnTheme");
+    if(lbl) lbl.textContent = themeLabel();
+  }, 500);
+}
+
+/* =========================
+   10) Drawer: on ajoute la section Catégories dans l’onglet "Inbox" ou "Liste"
+   - sans te forcer à tout renommer maintenant
+   - (PARTIE 3/6 va restructurer les tabs proprement en “Préférences” etc.)
+========================= */
+
+const __renderDrawer_prev = (typeof renderDrawer==="function") ? renderDrawer : null;
+window.renderDrawer = function(){
+  if(__renderDrawer_prev) __renderDrawer_prev();
+
+  // Inject soft: si drawerBody existe et si l’onglet actuel est "inbox" ou "liste"
+  const body = $("drawerBody");
+  if(!body) return;
+
+  // évite double injection
+  if(body.querySelector("[data-p2='catfilter']")) return;
+
+  const activeTab = state.activeTab || "inbox";
+  if(activeTab!=="inbox" && activeTab!=="liste") return;
+
+  const sep = document.createElement("div");
+  sep.style.height="10px";
+
+  const block = viewCategoryFilter();
+  block.setAttribute("data-p2","catfilter");
+
+  // insère en haut du drawer
+  body.prepend(sep);
+  body.prepend(block);
+};
+
+/* =========================
+   11) BOOT (part2)
+========================= */
+
+(function bootPart2(){
+  applyThemePreset();
+  applyPrefsVisual();
+  applyProgressSizing();
+  buildPomodoroWidget();
+  startLoopPart2();
+  // premier rendu
+  if(typeof renderAll==="function") renderAll();
+})();
+</script> 
+
+<!-- ===========================
+PARTIE 3 / 6 — Navigation propre + Focus “vrai” + Préférences riches + Liste toggle sur l’icône ✓
+À coller APRÈS la PARTIE 2, dans le même fichier.
+=========================== -->
+
+<style>
+/* ---------- PARTIE 3: micro-override UI (moins de MAJ, plus lisible) ---------- */
+
+/* Boutons: stop l’uppercase agressif (tu n’aimais pas) */
+.btn{
+  text-transform: none !important;
+  letter-spacing: .02em !important;
+}
+
+/* Pills: plus lisibles (muted moins “lavé”) */
+.pill{
+  color: color-mix(in srgb, var(--fg) 68%, transparent) !important;
+}
+
+/* Topbar: reste bien “sticky” même si body scroll */
+.topbar{ position: sticky; top: 8px; }
+
+/* Focus mode: on cache le bruit */
+.focusOn .tag{ display:none !important; }                /* tu voulais garder la phrase sous ELIMINATOR seulement en normal */
+.focusOn .belowList{ display:none !important; }          /* la liste en focus = sur toggle */
+.focusOn .barWrap{ box-shadow: var(--shadow); }          /* garde la présence */
+
+/* Rend la barre encore plus “dominante” visuellement */
+.bar{
+  background: color-mix(in srgb, var(--glass2) 60%, transparent) !important;
+}
+
+/* MiniRow: boutons compacts & monochrome */
+.miniIcon{
+  font-size: 16px !important;
+  letter-spacing: 0 !important;
+}
+.miniIcon.miniLabel{
+  font-family: var(--mono) !important;
+}
+
+/* Drawer/Right: titres sobres */
+.drawerTitle, .rightTitle{
+  letter-spacing:.10em !important;
+  text-transform:none !important;
+}
+
+/* Onglets: pas de MAJ */
+.tab{
+  text-transform:none !important;
+  letter-spacing:.08em !important;
+}
+</style>
+
+<script>
+/* ------------------------------------------------------------------
+  PARTIE 3 / 6:
+  1) Remplacer le “Flow” par “Préférences”
+  2) Ajouter un onglet innovant “Forge” (mini outils)
+  3) Focus mode: centre = (ELIMINATOR + barre + tâche + etorions + roulette + dégomme + undo/notes/pause + toggle liste)
+  4) Remplacer le bouton ✓ (btnDoneTask) par toggle liste (tu ne voulais pas de double fonction)
+  5) Rendre les actions listes épurées: pin/cible/éditer/finir/supprimer en symboles monochromes
+------------------------------------------------------------------ */
+
+/* =========================
+   0) Helpers (fallback safe)
+========================= */
+const __p3 = {};
+
+/* =========================
+   1) TABs gauche — refonte
+   - Inbox / Liste / Préférences / Stats / Export / Forge
+========================= */
+
+const __buildTabs_prev = (typeof buildTabs==="function") ? buildTabs : null;
+const __renderDrawer_prev2 = (typeof renderDrawer==="function") ? renderDrawer : null;
+
+// On redéfinit TAB_DEFS si existe, sinon on crée un système simple
+const P3_TABS = [
+  { key:"inbox", label:"Inbox" },
+  { key:"liste", label:"Liste" },
+  { key:"prefs", label:"Préférences" },
+  { key:"stats", label:"Stats" },
+  { key:"export", label:"Export" },
+  { key:"forge", label:"Forge" }
+];
+
+function p3_buildTabs(){
+  const el = $("tabs");
+  if(!el) return;
+  el.innerHTML = "";
+  P3_TABS.forEach(t=>{
+    const b = document.createElement("div");
+    b.className = "tab" + ((state.activeTab===t.key) ? " active" : "");
+    b.textContent = t.label;
+    b.onclick = ()=>{ state.activeTab = t.key; saveState(); renderDrawer(); };
+    el.appendChild(b);
+  });
+}
+
+function p3_renderDrawer(){
+  p3_buildTabs();
+  const body = $("drawerBody");
+  if(!body) return;
+  body.innerHTML = "";
+
+  // Réutilise vues existantes si elles existent (PARTIE 1)
+  if(state.activeTab==="inbox" && typeof viewInbox==="function") body.appendChild(viewInbox());
+  if(state.activeTab==="liste" && typeof viewListe==="function") body.appendChild(p3_viewListeUpgraded()); // version améliorée
+  if(state.activeTab==="prefs") body.appendChild(p3_viewPrefs());
+  if(state.activeTab==="stats") body.appendChild(p3_viewStats());
+  if(state.activeTab==="export") body.appendChild(p3_viewExportQuick());
+  if(state.activeTab==="forge") body.appendChild(p3_viewForge());
+}
+
+/* Patch: remplace renderDrawer globalement */
+window.renderDrawer = p3_renderDrawer;
+
+/* =========================
+   2) Actions sur tâches — symboles monochromes (pas d’emoji couleur)
+========================= */
+
+function p3_iconPin(on){ return on ? "◆" : "◇"; }
+function p3_iconTarget(){ return "◎"; }
+function p3_iconEdit(){ return "✎"; }
+function p3_iconDone(){ return "✓"; }
+function p3_iconTrash(){ return "⌫"; } // delete/backspace
+
+function p3_taskActionsHTML(t){
+  const doneBtn = `<div class="toolBtn" data-act="done" data-id="${t.id}" title="Finir">${p3_iconDone()}</div>`;
+  const delBtn  = `<div class="toolBtn" data-act="del"  data-id="${t.id}" title="Supprimer">${p3_iconTrash()}</div>`;
+  return `
+    <div class="toolBtn" data-act="pin" data-id="${t.id}" title="Épingler">${p3_iconPin(!!t.pinned)}</div>
+    <div class="toolBtn" data-act="go"  data-id="${t.id}" title="Cibler">${p3_iconTarget()}</div>
+    <div class="toolBtn" data-act="edit" data-id="${t.id}" title="Éditer">${p3_iconEdit()}</div>
+    ${doneBtn}
+    ${delBtn}
+  `;
+}
+
+/* =========================
+   3) Liste “Liste” améliorée (cat + actions sobres + done/del)
+========================= */
+
+function p3_viewListeUpgraded(){
+  const wrap = document.createElement("div");
+
+  // --- Cat filter (déjà injecté en PARTIE 2 en inbox/liste)
+  // ici: section compacte catégories
+  const catBlock = document.createElement("div");
+  catBlock.className="section";
+  const h = document.createElement("h3");
+  h.textContent="Catégories";
+  catBlock.appendChild(h);
+
+  const cats = (typeof allCategories==="function") ? allCategories() : [];
+  const note = document.createElement("div");
+  note.className="small";
+  note.style.marginBottom="8px";
+  note.textContent = "Clique pour inclure/exclure. Rien sélectionné → tout.";
+  catBlock.appendChild(note);
+
+  const chips = document.createElement("div");
+  chips.style.display="flex";
+  chips.style.flexWrap="wrap";
+  chips.style.gap="8px";
+
+  const isOn = (c)=> (typeof isCatActive==="function") ? isCatActive(c) : true;
+
+  if(cats.length){
+    cats.forEach(c=>{
+      const b = document.createElement("button");
+      b.className="btn";
+      b.style.padding="8px 10px";
+      b.style.fontFamily="var(--mono)";
+      b.textContent = `${isOn(c) ? "●" : "○"} ${c}`;
+      b.onclick = ()=>{
+        state.filters ||= {};
+        state.filters.activeCats ||= [];
+        const arr = state.filters.activeCats;
+        const i = arr.indexOf(c);
+        if(i>=0) arr.splice(i,1); else arr.push(c);
+        saveState();
+        renderAll();
+        renderDrawer();
+      };
+      chips.appendChild(b);
+    });
+  }else{
+    const e = document.createElement("div");
+    e.className="small";
+    e.textContent="Aucune catégorie détectée.";
+    chips.appendChild(e);
+  }
+  catBlock.appendChild(chips);
+
+  const toolsRow = document.createElement("div");
+  toolsRow.className="row";
+  toolsRow.style.marginTop="10px";
+
+  const btnAll = document.createElement("button");
+  btnAll.className="btn primary";
+  btnAll.textContent="Tout";
+  btnAll.onclick=()=>{ state.filters.activeCats=[]; saveState(); renderAll(); renderDrawer(); };
+
+  const btnNone = document.createElement("button");
+  btnNone.className="btn";
+  btnNone.textContent="Rien";
+  btnNone.onclick=()=>{
+    state.filters.activeCats = [...cats];
+    saveState(); renderAll(); renderDrawer();
+  };
+
+  toolsRow.appendChild(btnAll);
+  toolsRow.appendChild(btnNone);
+  catBlock.appendChild(toolsRow);
+
+  wrap.appendChild(catBlock);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+
+  // --- Liste active
+  const s = document.createElement("div");
+  s.className="section";
+  const h2 = document.createElement("h3");
+  h2.textContent="Tâches actives";
+  s.appendChild(h2);
+
+  const list = document.createElement("div");
+  const act = (typeof sortTasks==="function")
+    ? sortTasks((typeof activeTasksFiltered==="function") ? activeTasksFiltered() : (typeof activeTasks==="function" ? activeTasks() : (state.tasks||[]).filter(t=>!t.done)))
+    : ((state.tasks||[]).filter(t=>!t.done));
+
+  if(!act.length){
+    list.innerHTML = `<div class="small">Aucune tâche active.</div>`;
+  }else{
+    list.innerHTML = act.slice(0,140).map(t=>{
+      const et = t.etorionsTotal||1;
+      const left = (t.etorionsLeft ?? et);
+      const isCur = (t.id===state.currentTaskId);
+      return `
+        <div class="taskRow" style="${isCur?"background:linear-gradient(180deg,var(--glass2),transparent); border-radius:var(--radius2); border:1px solid var(--lineA)":""}">
+          <div class="t">${escapeHTML(t.title)} <span class="meta">(${left}/${et})</span></div>
+          <div class="tools">${p3_taskActionsHTML(t)}</div>
+        </div>
+      `;
+    }).join("");
+  }
+  s.appendChild(list);
+
+  // --- Done récent
+  const sDone = document.createElement("div");
+  sDone.className="section";
+  const hd = document.createElement("h3");
+  hd.textContent="Finies (récent)";
+  sDone.appendChild(hd);
+
+  const done = (state.tasks||[]).filter(t=>t.done).slice().sort((a,b)=>(b.doneAt||"").localeCompare(a.doneAt||"")).slice(0,24);
+  const dlist = document.createElement("div");
+  if(!done.length){
+    dlist.innerHTML = `<div class="small">Aucune tâche finie.</div>`;
+  }else{
+    dlist.innerHTML = done.map(t=>`
+      <div class="taskRow" style="opacity:.62">
+        <div class="t">${escapeHTML(t.title)}</div>
+        <div class="tools">
+          <div class="toolBtn" data-act="revive" data-id="${t.id}" title="Réactiver">↺</div>
+          <div class="toolBtn" data-act="del" data-id="${t.id}" title="Supprimer">${p3_iconTrash()}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+  sDone.appendChild(dlist);
+
+  wrap.appendChild(s);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+  wrap.appendChild(sDone);
+
+  // handlers
+  wrap.querySelectorAll(".toolBtn").forEach(b=>{
+    b.onclick = ()=>{
+      const id = b.getAttribute("data-id");
+      const act = b.getAttribute("data-act");
+      const t = (typeof getTaskById==="function") ? getTaskById(id) : (state.tasks||[]).find(x=>x.id===id);
+      if(!t) return;
+
+      if(typeof pushUndo==="function") pushUndo("p3_listAction");
+
+      if(act==="pin") t.pinned = !t.pinned;
+      if(act==="go" && typeof setCurrentTask==="function") setCurrentTask(id);
+      if(act==="edit" && typeof openTaskEditor==="function") return openTaskEditor(id);
+      if(act==="done" && typeof completeTask==="function") completeTask(id);
+      if(act==="revive"){ t.done=false; t.doneAt=null; if(typeof t.etorionsLeft!=="number") t.etorionsLeft=t.etorionsTotal||1; }
+      if(act==="del"){
+        // supprime réellement la tâche
+        state.tasks = (state.tasks||[]).filter(x=>x.id!==id);
+        // baseline recalculée pragmatique
+        if(state.baseline){
+          const alive = (typeof activeTasks==="function") ? activeTasks() : (state.tasks||[]).filter(x=>!x.done);
+          state.baseline.totalTasks = alive.length;
+          state.baseline.totalEtorions = alive.reduce((a,x)=>a+(x.etorionsTotal||0),0);
+        }
+      }
+
+      if(typeof snapshotDay==="function") snapshotDay();
+      saveState();
+      renderAll();
+      renderDrawer();
+    };
+  });
+
+  return wrap;
+}
+
+/* =========================
+   4) Préférences — beaucoup plus utile (et explique les chiffres)
+   - tailles
+   - contraste
+   - densité
+   - arrondi
+   - style bords / boutons (plus de modes)
+   - couleur barre (ocres / bordeaux / vert / bleu…)
+========================= */
+
+if(!state.style) state.style = {};
+// style.borderMode: "on" | "off" | "soft" | "hair"
+if(!state.style.borderMode) state.style.borderMode = "soft";
+// style.buttonMode: "ghost" | "filled" | "soft" | "flat"
+if(!state.style.buttonMode) state.style.buttonMode = "soft";
+// style.progressColor: "ochre" | "bordeaux" | "sage" | "sky" | "violet"
+if(!state.style.progressColor) state.style.progressColor = "ochre";
+
+const PROGRESS_COLORS = {
+  ochre:    {a:"rgba(240,170,70,.22)", a2:"rgba(240,170,70,.46)"},
+  bordeaux: {a:"rgba(140,40,60,.20)", a2:"rgba(140,40,60,.42)"},
+  sage:     {a:"rgba(80,160,120,.20)", a2:"rgba(80,160,120,.42)"},
+  sky:      {a:"rgba(80,150,240,.18)", a2:"rgba(80,150,240,.38)"},
+  violet:   {a:"rgba(160,110,240,.18)", a2:"rgba(160,110,240,.38)"}
+};
+
+function applyStyleModes(){
+  // borders
+  const bm = state.style.borderMode;
+  if(bm==="off"){
+    document.body.setAttribute("data-borders","off");
+    document.documentElement.style.setProperty("--lineA","rgba(0,0,0,0)");
+  }else if(bm==="hair"){
+    document.body.setAttribute("data-borders","on");
+    document.documentElement.style.setProperty("--lineA", "color-mix(in srgb, var(--fg) 10%, transparent)");
+  }else if(bm==="soft"){
+    document.body.setAttribute("data-borders","on");
+    document.documentElement.style.setProperty("--lineA", "color-mix(in srgb, var(--fg) 14%, transparent)");
+  }else{
+    document.body.setAttribute("data-borders","on");
+  }
+
+  // buttons
+  const m = state.style.buttonMode;
+  if(m==="filled"){
+    document.body.setAttribute("data-buttons","filled");
+    document.documentElement.style.setProperty("--btnFill","1");
+  }else if(m==="flat"){
+    document.body.setAttribute("data-buttons","ghost");
+    document.documentElement.style.setProperty("--btnFill","0");
+  }else if(m==="soft"){
+    document.body.setAttribute("data-buttons","filled");
+    document.documentElement.style.setProperty("--btnFill","0.6");
+  }else{
+    document.body.setAttribute("data-buttons","ghost");
+    document.documentElement.style.setProperty("--btnFill","0");
+  }
+
+  // progress color
+  const pc = PROGRESS_COLORS[state.style.progressColor] || PROGRESS_COLORS.ochre;
+  document.documentElement.style.setProperty("--barAccent", pc.a);
+  document.documentElement.style.setProperty("--barAccent2", pc.a2);
+}
+
+function p3_viewPrefs(){
+  const wrap = document.createElement("div");
+
+  const sec = (title)=>{
+    const s = document.createElement("div");
+    s.className="section";
+    const h = document.createElement("h3");
+    h.textContent = title;
+    s.appendChild(h);
+    return s;
+  };
+
+  // --- Explications rapides (tu voulais “à quoi correspondent les chiffres”)
+  const help = sec("Explications");
+  const txt = document.createElement("div");
+  txt.className="small";
+  txt.style.lineHeight="1.5";
+  txt.innerHTML = `
+    <div><b>Densité</b>: taille/padding global (0.85 = compact, 1.15 = aéré).</div>
+    <div><b>Contraste</b>: force la lisibilité du texte secondaire.</div>
+    <div><b>Arrondi</b>: 0 = angles nets, 1 = plus doux.</div>
+    <div><b>Barre</b>: taille en % de hauteur écran, automatiquement.</div>
+  `;
+  help.appendChild(txt);
+  wrap.appendChild(help);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+
+  // --- Apparence
+  const app = sec("Apparence");
+
+  const row1 = document.createElement("div");
+  row1.className="row";
+
+  const mkSelect = (label, value, options, onChange)=>{
+    const box = document.createElement("div");
+    const l = document.createElement("div");
+    l.className="small";
+    l.style.marginBottom="6px";
+    l.textContent = label;
+    const sel = document.createElement("select");
+    options.forEach(o=>{
+      const op = document.createElement("option");
+      op.value=o.v; op.textContent=o.t;
+      if(o.v===value) op.selected=true;
+      sel.appendChild(op);
+    });
+    sel.onchange = ()=>onChange(sel.value);
+    box.appendChild(l);
+    box.appendChild(sel);
+    return box;
+  };
+
+  row1.appendChild(mkSelect("Bords", state.style.borderMode, [
+    {v:"soft",t:"Doux"}, {v:"hair",t:"Fin"}, {v:"on",t:"Normal"}, {v:"off",t:"Off"}
+  ], (v)=>{ state.style.borderMode=v; saveState(); renderAll(); }));
+
+  row1.appendChild(mkSelect("Boutons", state.style.buttonMode, [
+    {v:"soft",t:"Soft"}, {v:"ghost",t:"Ghost"}, {v:"filled",t:"Filled"}, {v:"flat",t:"Flat"}
+  ], (v)=>{ state.style.buttonMode=v; saveState(); renderAll(); }));
+
+  row1.appendChild(mkSelect("Barre", state.style.progressColor, [
+    {v:"ochre",t:"Ocre"}, {v:"bordeaux",t:"Bordeaux"}, {v:"sage",t:"Sauge"}, {v:"sky",t:"Ciel"}, {v:"violet",t:"Violet"}
+  ], (v)=>{ state.style.progressColor=v; saveState(); renderAll(); }));
+
+  app.appendChild(row1);
+
+  // sliders
+  const mkRange = (label, val, min, max, step, onInput)=>{
+    const box = document.createElement("div");
+    const l = document.createElement("div");
+    l.className="small";
+    l.style.marginBottom="6px";
+    l.textContent = `${label}: ${val}`;
+    const inp = document.createElement("input");
+    inp.type="range"; inp.min=min; inp.max=max; inp.step=step; inp.value=val;
+    inp.oninput = ()=>{ l.textContent=`${label}: ${inp.value}`; onInput(parseFloat(inp.value)); };
+    box.appendChild(l); box.appendChild(inp);
+    return box;
+  };
+
+  const row2 = document.createElement("div");
+  row2.className="row";
+  row2.style.marginTop="10px";
+  row2.appendChild(mkRange("Densité", state.prefs.density||1.0, "0.85","1.15","0.01", (v)=>{ state.prefs.density=v; saveState(); renderAll(); }));
+  row2.appendChild(mkRange("Contraste", state.prefs.textContrast||1.0, "0.90","1.20","0.01", (v)=>{ state.prefs.textContrast=v; saveState(); renderAll(); }));
+  row2.appendChild(mkRange("Arrondi", state.prefs.roundness||0.45, "0.00","0.60","0.01", (v)=>{ state.prefs.roundness=v; saveState(); renderAll(); }));
+  app.appendChild(row2);
+
+  const row3 = document.createElement("div");
+  row3.className="row";
+  row3.style.marginTop="10px";
+  row3.appendChild(mkRange("Barre scale", state.ui.progressScale||1.25, "0.90","2.00","0.01", (v)=>{ state.ui.progressScale=v; saveState(); renderAll(); }));
+  row3.appendChild(mkRange("Barre min (vh)", state.ui.barMinVh||8, "6","14","1", (v)=>{ state.ui.barMinVh=v; saveState(); renderAll(); }));
+  row3.appendChild(mkRange("Barre max (vh)", state.ui.barMaxVh||16, "10","24","1", (v)=>{ state.ui.barMaxVh=v; saveState(); renderAll(); }));
+  app.appendChild(row3);
+
+  wrap.appendChild(app);
+
+  // --- Focus
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+  const foc = sec("Focus");
+  const line = document.createElement("div");
+  line.className="small";
+  line.textContent = "En focus: on garde uniquement l’essentiel (titre + barre + tâche + actions).";
+  foc.appendChild(line);
+
+  const rowF = document.createElement("div");
+  rowF.className="row";
+  rowF.style.marginTop="10px";
+  const keepList = document.createElement("button");
+  keepList.className="btn";
+  keepList.textContent = (state.settings?.keepListInFocus ? "Liste autorisée (focus)" : "Liste masquée (focus)");
+  keepList.onclick = ()=>{
+    state.settings ||= {};
+    state.settings.keepListInFocus = !state.settings.keepListInFocus;
+    saveState(); renderAll(); renderDrawer();
+  };
+  rowF.appendChild(keepList);
+  foc.appendChild(rowF);
+
+  wrap.appendChild(foc);
+
+  return wrap;
+}
+
+/* =========================
+   5) Stats — mini courbe + histogramme (sans lib)
+   (Canvas inline, simple, robuste)
+========================= */
+
+function p3_viewStats(){
+  const wrap = document.createElement("div");
+  const s = document.createElement("div");
+  s.className="section";
+  const h = document.createElement("h3");
+  h.textContent="Stats (7 jours)";
+  s.appendChild(h);
+
+  const info = document.createElement("div");
+  info.className="small";
+  const done = state.stats?.tasksDone||0;
+  const eto = state.stats?.etorionsDone||0;
+  info.textContent = `Run: ${done} tâches finies · ${eto} étorions dégommés`;
+  s.appendChild(info);
+
+  // canvas chart
+  const canvas = document.createElement("canvas");
+  canvas.width = 900;
+  canvas.height = 260;
+  canvas.style.width="100%";
+  canvas.style.height="260px";
+  canvas.style.marginTop="10px";
+  canvas.style.border="1px solid var(--lineA)";
+  canvas.style.borderRadius="var(--radius2)";
+  canvas.style.background="color-mix(in srgb, var(--glass2) 50%, transparent)";
+  s.appendChild(canvas);
+
+  // draw
+  const ctx = canvas.getContext("2d");
+  const hist = (state.history||[]).slice(0,7).slice().reverse();
+  const vals = hist.map(d=>d.doneTasks||0);
+  const maxV = Math.max(1, ...vals);
+
+  const W=canvas.width, H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  // axes
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg");
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(44, 18); ctx.lineTo(44, H-38); ctx.lineTo(W-18, H-38);
+  ctx.stroke();
+
+  // bars + line
+  const n = vals.length || 1;
+  const gap = 14;
+  const bw = Math.floor((W-70 - gap*(n-1))/n);
+  let lastX=null,lastY=null;
+
+  vals.forEach((v,i)=>{
+    const x = 54 + i*(bw+gap);
+    const hgt = Math.round((v/maxV) * (H-70));
+    const y = (H-38) - hgt;
+
+    // bar (accent)
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--barAccent2");
+    ctx.fillRect(x, y, bw, hgt);
+
+    // line point
+    const px = x + bw/2;
+    const py = y;
+    if(lastX!==null){
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--barAccent2");
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lastX,lastY);
+      ctx.lineTo(px,py);
+      ctx.stroke();
+    }
+    lastX=px; lastY=py;
+
+    // labels
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg");
+    ctx.font = "14px " + getComputedStyle(document.documentElement).getPropertyValue("--mono");
+    ctx.fillText(String(v), x, y-8);
+
+    const day = hist[i]?.day || "";
+    ctx.globalAlpha = 0.65;
+    ctx.font = "12px " + getComputedStyle(document.documentElement).getPropertyValue("--mono");
+    ctx.fillText(day.slice(5), x, H-16);
+  });
+
+  wrap.appendChild(s);
+  return wrap;
+}
+
+/* =========================
+   6) Export quick — inclut temps total + done/remaining + lists
+========================= */
+
+function timerNowMsSafe(){
+  if(typeof timerNowMs==="function") return timerNowMs();
+  if(!state.timer?.startedAt) return 0;
+  const now = Date.now();
+  const paused = state.timer.pausedTotal || 0;
+  const extraPaused = state.timer.pausedAt ? (now - state.timer.pausedAt) : 0;
+  return Math.max(0, now - state.timer.startedAt - paused - extraPaused);
+}
+
+function p3_exportBundle(){
+  const all = state.tasks||[];
+  const act = all.filter(t=>!t.done);
+  const done = all.filter(t=>t.done);
+  const ms = timerNowMsSafe();
+
+  const bundle = {
+    meta:{
+      exportedAt: nowISO(),
+      app:"ELIMINATOR",
+      version:"p3",
+      themeMode: state.themeMode,
+      totalTimeMs: ms,
+      totalTimeMMSS: fmtMMSS(ms)
+    },
+    stats:{
+      tasksDone: done.length,
+      tasksRemaining: act.length,
+      etorionsDone: state.stats?.etorionsDone||0
+    },
+    remaining: act.map(t=>({ title:t.title, cat:t.cat||"", left:t.etorionsLeft??t.etorionsTotal??1, total:t.etorionsTotal||1, pinned:!!t.pinned })),
+    done: done.map(t=>({ title:t.title, cat:t.cat||"", doneAt:t.doneAt||"" }))
+  };
+  return bundle;
+}
+
+function p3_viewExportQuick(){
+  const wrap = document.createElement("div");
+  const s = document.createElement("div");
+  s.className="section";
+  const h = document.createElement("h3");
+  h.textContent="Export";
+  s.appendChild(h);
+
+  const out = document.createElement("textarea");
+  out.style.minHeight="260px";
+  out.value = JSON.stringify(p3_exportBundle(), null, 2);
+  s.appendChild(out);
+
+  const row = document.createElement("div");
+  row.className="row";
+  row.style.marginTop="10px";
+
+  const btnJSON = document.createElement("button");
+  btnJSON.className="btn primary";
+  btnJSON.textContent="JSON";
+  btnJSON.onclick = ()=>{ out.value = JSON.stringify(p3_exportBundle(), null, 2); };
+
+  const btnText = document.createElement("button");
+  btnText.className="btn";
+  btnText.textContent="Texte";
+  btnText.onclick = ()=>{
+    const b = p3_exportBundle();
+    const lines = [];
+    lines.push(`Temps total: ${b.meta.totalTimeMMSS}`);
+    lines.push(`Faites: ${b.stats.tasksDone} · Restantes: ${b.stats.tasksRemaining} · Étorions: ${b.stats.etorionsDone}`);
+    lines.push("");
+    lines.push("RESTANTES:");
+    b.remaining.forEach(t=>lines.push(`- ${t.title} [${t.cat||"INBOX"}] ${t.left}/${t.total}${t.pinned?" ◆":""}`));
+    lines.push("");
+    lines.push("FAITES (récent):");
+    b.done.slice(-30).forEach(t=>lines.push(`- ${t.title} [${t.cat||"INBOX"}]`));
+    out.value = lines.join("\n");
+  };
+
+  const btnCopy = document.createElement("button");
+  btnCopy.className="btn";
+  btnCopy.textContent="Copier";
+  btnCopy.onclick = async ()=>{
+    try{ await navigator.clipboard.writeText(out.value||""); btnCopy.textContent="Copié"; }
+    catch(e){ btnCopy.textContent="Échec"; }
+    setTimeout(()=>btnCopy.textContent="Copier", 1200);
+  };
+
+  row.appendChild(btnJSON);
+  row.appendChild(btnText);
+  row.appendChild(btnCopy);
+  s.appendChild(row);
+
+  wrap.appendChild(s);
+  return wrap;
+}
+
+/* =========================
+   7) Forge — onglet innovant (petit mais utile)
+   - “Rituel ninja” (reset focus)
+   - “Retirer distractions” (toggle focus + pause + pomodoro start)
+========================= */
+
+function p3_viewForge(){
+  const wrap = document.createElement("div");
+  const s = document.createElement("div");
+  s.className="section";
+  const h = document.createElement("h3");
+  h.textContent="Forge";
+  s.appendChild(h);
+
+  const txt = document.createElement("div");
+  txt.className="small";
+  txt.textContent = "Outils rapides. Pas de poésie niaisarde: juste du pouvoir absurde.";
+  s.appendChild(txt);
+
+  const row = document.createElement("div");
+  row.className="row";
+  row.style.marginTop="10px";
+
+  const btnRituel = document.createElement("button");
+  btnRituel.className="btn primary";
+  btnRituel.textContent="Rituel ninja (focus)";
+  btnRituel.onclick = ()=>{
+    state.focus = true;
+    // démarre pomodoro si pas en cours
+    if(!state.timer?.pomodoroRunning) startPomodoro(state.timer?.pomodoroMin||25);
+    // montre liste off
+    state.showBelowList = false;
+    saveState();
+    renderAll();
+    closeDrawer?.();
+  };
+
+  const btnResetUI = document.createElement("button");
+  btnResetUI.className="btn";
+  btnResetUI.textContent="Reset interface";
+  btnResetUI.onclick = ()=>{
+    state.prefs.density = 1.0;
+    state.prefs.textContrast = 1.0;
+    state.prefs.roundness = 0.40;
+    state.ui.progressScale = 1.25;
+    state.ui.barMinVh = 8;
+    state.ui.barMaxVh = 16;
+    state.style.borderMode = "soft";
+    state.style.buttonMode = "soft";
+    state.style.progressColor = "ochre";
+    saveState();
+    renderAll();
+    renderDrawer();
+  };
+
+  row.appendChild(btnRituel);
+  row.appendChild(btnResetUI);
+  s.appendChild(row);
+
+  wrap.appendChild(s);
+  return wrap;
+}
+
+/* =========================
+   8) Focus: remplacer le bouton ✓ par toggle liste
+   - tu ne voulais pas de double fonction avec “dégommer”
+========================= */
+
+function p3_patchMainButtons(){
+  // ✓ devient “liste” (toggle)
+  const doneBtn = $("btnDoneTask");
+  if(doneBtn){
+    doneBtn.textContent = "≡";
+    doneBtn.title = "Afficher/masquer la liste";
+    doneBtn.onclick = ()=>{
+      state.showBelowList = !state.showBelowList;
+      saveState();
+      renderAll();
+    };
+  }
+
+  // “LISTE” topbar: garde, mais en symbole si tu veux
+  const topList = $("btnListToggle");
+  if(topList){
+    topList.textContent = "≡";
+    topList.title = "Liste";
+  }
+
+  // “COMPTEURS” topbar: symbole
+  const c = $("btnCounters");
+  if(c){
+    c.textContent = "◷";
+    c.title = "Compteurs";
+  }
+
+  // “FOCUS” topbar: symbole
+  const f = $("btnFocus");
+  if(f){
+    f.textContent = "⌁";
+    f.title = "Focus";
+  }
+
+  // “Thème” topbar: symbole + label déjà géré
+  const th = $("btnTheme");
+  if(th){
+    th.title = "Thème";
+  }
+}
+
+/* =========================
+   9) Intégration: renderAll patch
+========================= */
+
+const __renderAll_prev3 = (typeof renderAll==="function") ? renderAll : null;
+window.renderAll = function(){
+  if(__renderAll_prev3) __renderAll_prev3();
+  // styles
+  applyStyleModes();
+  p3_patchMainButtons();
+
+  // en focus: on peut laisser la liste si option active
+  if(state.focus && state.settings?.keepListInFocus && state.showBelowList){
+    const el = $("belowList");
+    if(el) el.classList.add("show");
+  }
+
+  // met à jour label thème (si bouton contient span)
+  const lbl = document.querySelector("#btnTheme span");
+  if(lbl) lbl.textContent = themeLabel();
+};
+
+/* =========================
+   10) Boot PARTIE 3
+========================= */
+(function bootPart3(){
+  // tab default
+  if(!state.activeTab) state.activeTab = "inbox";
+  // applique styles
+  applyStyleModes();
+  p3_patchMainButtons();
+  // redraw drawer if open
+  if($("drawer")?.classList.contains("open")) renderDrawer();
+  // final render
+  renderAll();
+})();
+</script> 
+  
+<!-- ===========================
+PARTIE 4 / 6 — Humeur TCC (clic, pas de texte) + Calendrier utile + Sets alignés (droite) + ordre onglets
+À coller APRÈS la PARTIE 3.
+=========================== -->
+
+<style>
+/* ---------- PARTIE 4: mood UI + sets alignés (droite) ---------- */
+
+/* Pastel mood chips (lisibles, pas criards) */
+.moodRow{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.mchip{
+  border:1px solid var(--lineA);
+  border-radius: var(--radius2);
+  padding: 8px 10px;
+  cursor:pointer;
+  user-select:none;
+  font-family: var(--mono);
+  font-size:12px;
+  background: color-mix(in srgb, var(--glass2) 55%, transparent);
+  color: color-mix(in srgb, var(--fg) 80%, transparent);
+}
+.mchip.on{
+  background: linear-gradient(180deg, var(--glass2), transparent);
+  box-shadow: inset 0 0 0 1px var(--lineA);
+}
+.mchip .dot{
+  display:inline-block;
+  width:10px; height:10px;
+  border-radius: 3px;
+  margin-right:8px;
+  border:1px solid var(--lineA);
+  vertical-align:-1px;
+}
+
+/* slider intensity */
+.moodSlider{ width:100%; margin-top:10px; }
+.moodGauge{
+  width:100%;
+  height: 14px;
+  border-radius: var(--radius2);
+  border:1px solid var(--lineA);
+  background: color-mix(in srgb, var(--glass2) 50%, transparent);
+  overflow:hidden;
+  margin-top:8px;
+}
+.moodGaugeFill{
+  height:100%;
+  width:50%;
+  background:
+    radial-gradient(600px 40px at 20% 50%, var(--barAccent2), transparent 60%),
+    linear-gradient(90deg, var(--barAccent), transparent 75%);
+}
+
+/* Distortion “popover” */
+.pop{
+  position:fixed;
+  inset:0;
+  display:none;
+  align-items:center;
+  justify-content:center;
+  z-index:160;
+  background: rgba(0,0,0,.25);
+  backdrop-filter: blur(12px);
+}
+.popCard{
+  width:min(720px, 94vw);
+  border:1px solid var(--lineA);
+  border-radius: var(--radius);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  padding: 12px;
+}
+.popHead{ display:flex; justify-content:space-between; gap:10px; align-items:center; padding-bottom:10px; border-bottom:1px solid var(--lineA); }
+.popHead .t{ font-family: var(--mono); letter-spacing:.08em; font-size:12px; color: color-mix(in srgb, var(--fg) 65%, transparent); }
+.popBody{ padding-top:10px; }
+.popBody .k{ font-family: var(--mono); font-size:12px; opacity:.8; margin-bottom:6px; }
+.popBody .d{ font-size:13px; line-height:1.5; }
+.popBody .how{ margin-top:10px; font-size:13px; line-height:1.5; }
+.popBody .how b{ font-family: var(--mono); font-size:12px; letter-spacing:.06em; }
+
+/* Sets alignés */
+.setGrid{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  margin-top:10px;
+}
+.setUnit{
+  border:1px solid var(--lineA);
+  border-radius: var(--radius2);
+  background: color-mix(in srgb, var(--glass2) 45%, transparent);
+  padding:10px;
+}
+.setUnitHead{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  margin-bottom:8px;
+}
+.setUnitHead .u{
+  font-family: var(--mono);
+  font-size:12px;
+  letter-spacing:.06em;
+  color: color-mix(in srgb, var(--fg) 70%, transparent);
+}
+.setItemsRow{
+  display:grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap:8px;
+}
+.setItemBtn{
+  border:1px solid var(--lineA);
+  border-radius: var(--radius2);
+  padding:10px;
+  cursor:pointer;
+  user-select:none;
+  background: transparent;
+}
+.setItemBtn.on{
+  background: linear-gradient(180deg, var(--glass2), transparent);
+}
+.setItemBtn .name{ font-size:13px; }
+.setItemBtn .flag{ font-family: var(--mono); font-size:11px; opacity:.75; margin-top:6px; }
+
+/* Calendar mood heatmap */
+.mcal{
+  display:grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap:6px;
+  margin-top:10px;
+}
+.mcalCell{
+  height:28px;
+  border:1px solid var(--lineA);
+  border-radius: var(--radius2);
+  background: color-mix(in srgb, var(--glass2) 40%, transparent);
+  cursor:pointer;
+  position:relative;
+  overflow:hidden;
+}
+.mcalInk{ position:absolute; inset:0; opacity:.18; }
+.mcalTxt{
+  position:absolute; inset:0;
+  display:grid; place-items:center;
+  font-family: var(--mono);
+  font-size:10px;
+  opacity:.75;
+}
+</style>
+
+<!-- Popover distorsions -->
+<div class="pop" id="distPop">
+  <div class="popCard" role="dialog" aria-modal="true">
+    <div class="popHead">
+      <div class="t" id="distPopTitle">Distorsion</div>
+      <button class="btn" id="distPopClose">Fermer</button>
+    </div>
+    <div class="popBody">
+      <div class="k" id="distPopKey"></div>
+      <div class="d" id="distPopDef"></div>
+      <div class="how" id="distPopHow"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+  PARTIE 4 / 6:
+  - Onglets panneau droit: Sets -> Humeur TCC -> Calendrier -> Habitudes
+  - Humeur: 100% clic (emotion, intensité slider, pensée suggérée, distorsions, besoin auto, action)
+  - Distorsions: clic -> explication + “comment contrer”
+  - Calendrier: météo humeur dominante + clic jour -> résumé + suggestion
+  - Sets: alignés type “Patient 1” avec items (Voir patient / Note / Traitement / Dossier)
+------------------------------------------------------------------ */
+
+/* =========================
+   0) Seed: renommer sets par défaut en “Set 1 / Set 2”
+========================= */
+(function p4_seedRename(){
+  try{
+    if(!state.sets?.list?.length) return;
+    const names = state.sets.list.map(s=>String(s.title||""));
+    const hasHosp = names.some(n=>/HOSPITALIER/i.test(n));
+    const hasCons = names.some(n=>/CONSULTATION/i.test(n));
+    if(hasHosp || hasCons){
+      let c=1;
+      state.sets.list.forEach(s=>{
+        if(/HOSPITALIER/i.test(s.title) || /CONSULTATION/i.test(s.title)){
+          s.title = "Set " + (c++);
+          s.unitName = s.unitName || "Patient";
+          if(!Array.isArray(s.items) || !s.items.length){
+            s.items = ["Voir patient","Note","Traitement","Dossier"];
+          }
+          if(!Number.isFinite(s.unitCount) || s.unitCount<1) s.unitCount = 4;
+        }
+      });
+      saveState();
+    }
+  }catch(e){}
+})();
+
+/* =========================
+   1) Mood system (TCC) — state + palettes
+========================= */
+if(!state.mood) state.mood = { entries: [] }; // {id, day, at, emotion, intensity(0-10), thoughtKey, distortions[], need, actionKey}
+if(!state.moodPrefs) state.moodPrefs = { lastEmotion:null, lastThought:null };
+
+const MOODS = [
+  "Calme","Joie","Énergie","Soulagement","Fierté",
+  "Anxiété","Stress","Tristesse","Colère","Honte","Culpabilité","Irritabilité","Frustration","Solitude","Peur"
+];
+
+// Pastels lisibles (pas de fluo) — pas d’emoji couleurs, juste des carrés
+const MOOD_COLORS = {
+  "Calme":"rgba(120,200,190,.55)",
+  "Joie":"rgba(240,200,120,.60)",
+  "Énergie":"rgba(240,170,90,.60)",
+  "Soulagement":"rgba(150,210,150,.58)",
+  "Fierté":"rgba(180,170,240,.55)",
+  "Anxiété":"rgba(160,200,240,.55)",
+  "Stress":"rgba(130,190,230,.55)",
+  "Tristesse":"rgba(160,170,210,.55)",
+  "Colère":"rgba(220,140,150,.55)",
+  "Honte":"rgba(200,160,190,.55)",
+  "Culpabilité":"rgba(190,170,200,.55)",
+  "Irritabilité":"rgba(210,160,140,.55)",
+  "Frustration":"rgba(220,170,130,.55)",
+  "Solitude":"rgba(170,190,200,.55)",
+  "Peur":"rgba(150,190,210,.55)"
+};
+
+const NEED_HINT = {
+  "Anxiété":"Sécurité / clarté",
+  "Stress":"Repos / contrôle",
+  "Tristesse":"Lien / douceur",
+  "Colère":"Protection / limites",
+  "Honte":"Acceptation / compassion",
+  "Culpabilité":"Réparation / cohérence",
+  "Irritabilité":"Repos / espace",
+  "Frustration":"Compétence / progression",
+  "Solitude":"Lien / présence",
+  "Peur":"Sécurité / plan",
+  "Joie":"Célébrer / partager",
+  "Calme":"Stabilité / continuité",
+  "Soulagement":"Clôture / récupération",
+  "Énergie":"Action / direction",
+  "Fierté":"Reconnaissance / consolidation"
+};
+
+// pensées “cliquables” (pas de champ texte obligatoire)
+const THOUGHTS = [
+  {k:"Menace", t:"Ça va mal tourner.", anti:"Cherche 2 preuves pour / 2 preuves contre. Puis action micro."},
+  {k:"Incapacité", t:"Je ne vais pas y arriver.", anti:"Découpe: 1 étorion maintenant. Le reste n’existe pas."},
+  {k:"Rejet", t:"Ils vont me juger.", anti:"Hypothèse ≠ fait. Vérifie ou laisse tomber: action utile."},
+  {k:"Urgence", t:"Il faut que ça soit réglé tout de suite.", anti:"Urgence réelle ? Si non: timer 5 min + premier pas."},
+  {k:"Perfection", t:"Si ce n’est pas parfait, c’est nul.", anti:"Version 1 = victoire. Version 2 = bonus."},
+  {k:"Injustice", t:"C’est insupportable / injuste.", anti:"Valide l’émotion + choisis une limite concrète."},
+  {k:"Épuisement", t:"Je suis vidé(e).", anti:"Reset physiologique: eau + posture + 2 min respiration."},
+  {k:"Évitement", t:"Je vais le faire après.", anti:"Le futur-moi est un menteur. 60 secondes maintenant."}
+];
+
+// Distorsions: on réutilise DISTORTIONS si dispo, sinon fallback minimal
+const DISTO = (typeof DISTORTIONS!=="undefined" && Array.isArray(DISTORTIONS) && DISTORTIONS.length)
+  ? DISTORTIONS
+  : [
+      {k:"Tout ou rien", d:"Noir/blanc."},
+      {k:"Catastrophisme", d:"Pire scénario = certitude."},
+      {k:"Lecture de pensée", d:"Tu crois savoir sans preuve."},
+      {k:"Doit/Il faut", d:"Règles rigides."}
+    ];
+
+const DISTO_HOW = {
+  "Tout ou rien":"<b>Contre-move</b>: trouve une zone grise (2% mieux suffit).",
+  "Catastrophisme":"<b>Contre-move</b>: probabilité (%) + plan A/B minimal.",
+  "Lecture de pensée":"<b>Contre-move</b>: preuve ? Si non: hypothèse → action utile.",
+  "Doit / Il faut":"<b>Contre-move</b>: remplace par « je préfère » / « ce serait utile ».",
+  "Surgénéralisation":"<b>Contre-move</b>: « parfois » + exemple contraire.",
+  "Filtre négatif":"<b>Contre-move</b>: liste 3 faits neutres/positifs.",
+  "Disqualification du positif":"<b>Contre-move</b>: reconnais le mérite (même petit).",
+  "Personnalisation":"<b>Contre-move</b>: autres causes plausibles (≥2).",
+  "Raisonnement émotionnel":"<b>Contre-move</b>: émotion ≠ preuve, juste un signal.",
+  "Étiquetage":"<b>Contre-move</b>: remplace l’étiquette par un comportement précis."
+};
+
+const ACTIONS = [
+  {k:"STOP-30", t:"STOP (30s)", m:"Nommer l’émotion → 3 respirations → 1 action utile."},
+  {k:"DEFUSION", t:"Défusion", m:"« J’ai la pensée que… » puis retour au geste."},
+  {k:"EVIDENCE", t:"Preuves", m:"2 pour / 2 contre. Ensuite: micro-action."},
+  {k:"OPPOSITE", t:"Action opposée", m:"30–60 secondes à l’opposé de l’évitement."},
+  {k:"PHYSIO", t:"Reset corps", m:"Eau + épaules bas + 8 respirations."},
+  {k:"LASER", t:"Règle du laser", m:"Une cible. Un étorion. Pas de négociation."}
+];
+
+/* =========================
+   2) Distortion popover
+========================= */
+function p4_openDistPop(d){
+  $("distPopTitle").textContent = "Distorsion (TCC)";
+  $("distPopKey").textContent = d.k;
+  $("distPopDef").textContent = d.d;
+  const how = DISTO_HOW[d.k] || "<b>Contre-move</b>: reformule en hypothèse + action micro.";
+  $("distPopHow").innerHTML = how;
+  $("distPop").style.display="flex";
+}
+$("distPopClose").onclick = ()=>{ $("distPop").style.display="none"; };
+$("distPop").addEventListener("click",(e)=>{ if(e.target.id==="distPop") $("distPop").style.display="none"; });
+
+/* =========================
+   3) Right panel — ordre tabs + vues
+========================= */
+const __renderRight_prev4 = (typeof renderRight==="function") ? renderRight : null;
+
+const P4_RIGHT_TABS = [
+  { key:"sets", label:"Sets" },
+  { key:"mood", label:"Humeur" },
+  { key:"calendar", label:"Calendrier" },
+  { key:"habits", label:"Habitudes" }
+];
+
+function p4_buildRightTabs(){
+  const el = $("rightTabs");
+  if(!el) return;
+  el.innerHTML = "";
+  P4_RIGHT_TABS.forEach(t=>{
+    const b = document.createElement("div");
+    b.className = "tab" + (state.rightTab===t.key ? " active" : "");
+    b.textContent = t.label;
+    b.onclick = ()=>{ state.rightTab = t.key; saveState(); renderRight(); };
+    el.appendChild(b);
+  });
+}
+
+function p4_renderRight(){
+  p4_buildRightTabs();
+  const body = $("rightBody");
+  if(!body) return;
+  body.innerHTML = "";
+
+  if(!state.rightTab) state.rightTab = "sets";
+
+  if(state.rightTab==="sets") body.appendChild(p4_viewSetsSimple());
+  if(state.rightTab==="mood") body.appendChild(p4_viewMoodTCC());
+  if(state.rightTab==="calendar") body.appendChild(p4_viewMoodCalendar());
+  if(state.rightTab==="habits"){
+    // réutilise si présent, sinon placeholder
+    if(typeof viewRightHabits==="function") body.appendChild(viewRightHabits());
+    else{
+      const s=document.createElement("div"); s.className="section";
+      s.innerHTML = `<h3>Habitudes</h3><div class="small">Module habitudes indisponible (il revient en PARTIE 5 si besoin).</div>`;
+      body.appendChild(s);
+    }
+  }
+}
+
+window.renderRight = p4_renderRight;
+
+/* =========================
+   4) Sets (alignés, pas surcharge)
+   - vue simple: select set + grille “Patient 1..N” + items
+   - bouton “Éditer” ouvre l’éditeur existant (openSetEditor)
+========================= */
+function p4_viewSetsSimple(){
+  const wrap = document.createElement("div");
+
+  const sTop = document.createElement("div");
+  sTop.className="section";
+  sTop.innerHTML = `<h3>Sets</h3>`;
+
+  // select
+  const row = document.createElement("div");
+  row.className="row";
+
+  const sel = document.createElement("select");
+  (state.sets?.list||[]).forEach(s=>{
+    const op = document.createElement("option");
+    op.value = s.id;
+    op.textContent = s.title || "Set";
+    if(s.id===state.sets.selectedId) op.selected=true;
+    sel.appendChild(op);
+  });
+  sel.onchange = ()=>{ state.sets.selectedId = sel.value; saveState(); renderRight(); };
+
+  const btnNew = document.createElement("button");
+  btnNew.className="btn primary";
+  btnNew.textContent="Nouveau";
+  btnNew.onclick = ()=>{
+    if(typeof addSet==="function") addSet();
+    // nouveau set par défaut “Set X”
+    const count = state.sets.list.length;
+    const s = state.sets.list[state.sets.list.length-1];
+    s.title = "Set " + count;
+    s.unitName = "Patient";
+    s.items = ["Voir patient","Note","Traitement","Dossier"];
+    s.unitCount = 4;
+    saveState(); renderRight();
+  };
+
+  const btnEdit = document.createElement("button");
+  btnEdit.className="btn";
+  btnEdit.textContent="Éditer";
+  btnEdit.onclick = ()=>{
+    if(typeof openSetEditor==="function") openSetEditor(state.sets.selectedId);
+  };
+
+  row.appendChild(sel);
+  row.appendChild(btnNew);
+  row.appendChild(btnEdit);
+  sTop.appendChild(row);
+
+  wrap.appendChild(sTop);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+
+  // grid simple
+  const set = (typeof selectedSet==="function") ? selectedSet() : (state.sets?.list||[]).find(x=>x.id===state.sets.selectedId);
+  if(!set){
+    const e = document.createElement("div");
+    e.className="section";
+    e.innerHTML = `<h3>Checklist</h3><div class="small">Aucun set.</div>`;
+    wrap.appendChild(e);
+    return wrap;
+  }
+
+  if(typeof initSetChecksForToday==="function") initSetChecksForToday(set);
+  const dk = (typeof dayKey==="function") ? dayKey() : (new Date().toISOString().slice(0,10));
+  const checks = (set.checks && set.checks[dk]) ? set.checks[dk] : {};
+
+  const sGrid = document.createElement("div");
+  sGrid.className="section";
+  sGrid.innerHTML = `<h3>Checklist</h3><div class="small">${set.unitCount} ${set.unitName} · ${set.items.length} étapes</div>`;
+
+  const grid = document.createElement("div");
+  grid.className="setGrid";
+
+  for(let u=0; u<set.unitCount; u++){
+    const unit = document.createElement("div");
+    unit.className="setUnit";
+
+    const head = document.createElement("div");
+    head.className="setUnitHead";
+
+    const left = document.createElement("div");
+    left.className="u";
+    left.textContent = `${set.unitName} ${u+1}`;
+
+    const done = set.items.reduce((acc,_,i)=>{
+      const k = (typeof setCheckKey==="function") ? setCheckKey(u,i) : `u${u}_i${i}`;
+      return acc + (checks[k]?1:0);
+    },0);
+
+    const right = document.createElement("div");
+    right.className="small";
+    right.textContent = `${done}/${set.items.length}`;
+
+    head.appendChild(left);
+    head.appendChild(right);
+    unit.appendChild(head);
+
+    const itemsRow = document.createElement("div");
+    itemsRow.className="setItemsRow";
+
+    set.items.forEach((it,i)=>{
+      const k = (typeof setCheckKey==="function") ? setCheckKey(u,i) : `u${u}_i${i}`;
+      const on = !!checks[k];
+
+      const b = document.createElement("div");
+      b.className = "setItemBtn" + (on ? " on" : "");
+      b.innerHTML = `<div class="name">${escapeHTML(it)}</div><div class="flag">${on?"ON":"OFF"}</div>`;
+      b.onclick = ()=>{
+        if(typeof toggleSetCheck==="function") toggleSetCheck(set.id, u, i);
+        saveState();
+        renderRight();
+      };
+      itemsRow.appendChild(b);
+    });
+
+    unit.appendChild(itemsRow);
+    grid.appendChild(unit);
+  }
+
+  sGrid.appendChild(grid);
+
+  // tools
+  const tools = document.createElement("div");
+  tools.className="row";
+  tools.style.marginTop="10px";
+
+  const btnReset = document.createElement("button");
+  btnReset.className="btn";
+  btnReset.textContent="Reset jour";
+  btnReset.onclick = ()=>{
+    if(typeof resetSetToday==="function") resetSetToday(set.id);
+    saveState(); renderRight();
+  };
+
+  const btnDel = document.createElement("button");
+  btnDel.className="btn";
+  btnDel.textContent="Supprimer";
+  btnDel.onclick = ()=>{
+    if(!confirm("Supprimer ce set ?")) return;
+    if(typeof deleteSet==="function") deleteSet(set.id);
+    saveState(); renderRight();
+  };
+
+  tools.appendChild(btnReset);
+  tools.appendChild(btnDel);
+  sGrid.appendChild(tools);
+
+  wrap.appendChild(sGrid);
+  return wrap;
+}
+
+/* =========================
+   5) Humeur TCC — vue
+   - Emotions chips + intensité + pensée + distorsions + besoin (auto) + action (suggestion)
+   - Enregistrer -> propose “action maintenant”
+========================= */
+
+function p4_todayMood(){
+  const dk = (typeof dayKey==="function") ? dayKey() : (new Date().toISOString().slice(0,10));
+  return (state.mood.entries||[]).filter(e=>e.day===dk);
+}
+function p4_topMood(list){
+  if(!list.length) return null;
+  const map=new Map();
+  list.forEach(e=>map.set(e.emotion,(map.get(e.emotion)||0)+1));
+  let best=null,v=-1; for(const [k,n] of map.entries()){ if(n>v){v=n;best=k;} }
+  return best;
+}
+function p4_avgIntensity(list){
+  if(!list.length) return 0;
+  return Math.round(list.reduce((a,e)=>a+(e.intensity||0),0)/list.length);
+}
+
+function p4_viewMoodTCC(){
+  const wrap = document.createElement("div");
+  const s = document.createElement("div");
+  s.className="section";
+  s.innerHTML = `<h3>Humeur (TCC)</h3>`;
+
+  const hint = document.createElement("div");
+  hint.className="small";
+  hint.textContent = "Clique. Aucun roman requis. On vise utile, pas littéraire.";
+  s.appendChild(hint);
+
+  // current draft
+  state.moodDraft ||= {
+    emotion: state.moodPrefs.lastEmotion || "Calme",
+    intensity: 5,
+    thoughtKey: THOUGHTS[0].k,
+    distortions: [],
+    actionKey: ACTIONS[0].k
+  };
+
+  // emotion chips
+  const emoRow = document.createElement("div");
+  emoRow.className="moodRow";
+  MOODS.forEach(em=>{
+    const b = document.createElement("div");
+    b.className="mchip" + (state.moodDraft.emotion===em ? " on" : "");
+    const col = MOOD_COLORS[em] || "rgba(180,180,200,.5)";
+    b.innerHTML = `<span class="dot" style="background:${col}"></span>${escapeHTML(em)}`;
+    b.onclick = ()=>{
+      state.moodDraft.emotion = em;
+      // auto besoin suggestion
+      saveState();
+      renderRight();
+    };
+    emoRow.appendChild(b);
+  });
+  s.appendChild(emoRow);
+
+  // intensity
+  const intBox = document.createElement("div");
+  intBox.className="small";
+  intBox.style.marginTop="10px";
+  intBox.textContent = `Intensité: ${state.moodDraft.intensity}/10`;
+  s.appendChild(intBox);
+
+  const slider = document.createElement("input");
+  slider.className="moodSlider";
+  slider.type="range";
+  slider.min="0"; slider.max="10"; slider.step="1";
+  slider.value=String(state.moodDraft.intensity);
+  slider.oninput = ()=>{
+    state.moodDraft.intensity = parseInt(slider.value,10)||0;
+    saveState();
+    renderRight();
+  };
+  s.appendChild(slider);
+
+  const gauge = document.createElement("div");
+  gauge.className="moodGauge";
+  const fill = document.createElement("div");
+  fill.className="moodGaugeFill";
+  fill.style.width = `${(state.moodDraft.intensity/10)*100}%`;
+  gauge.appendChild(fill);
+  s.appendChild(gauge);
+
+  // thought
+  const th = document.createElement("div");
+  th.className="section";
+  th.style.marginTop="10px";
+  th.innerHTML = `<h3>Pensée (sélection)</h3><div class="small">Choisis le script du cerveau. Ensuite on le démonte poliment.</div>`;
+  const trow = document.createElement("div");
+  trow.className="moodRow";
+
+  THOUGHTS.forEach(x=>{
+    const b = document.createElement("div");
+    b.className="mchip"+(state.moodDraft.thoughtKey===x.k?" on":"");
+    b.innerHTML = `<span style="font-family:var(--mono); opacity:.75; margin-right:8px">›</span>${escapeHTML(x.t)}`;
+    b.onclick = ()=>{ state.moodDraft.thoughtKey=x.k; state.moodPrefs.lastThought=x.k; saveState(); renderRight(); };
+    trow.appendChild(b);
+  });
+  th.appendChild(trow);
+
+  // distortions multi select
+  const dis = document.createElement("div");
+  dis.className="section";
+  dis.style.marginTop="10px";
+  dis.innerHTML = `<h3>Distorsions (clic)</h3><div class="small">Sélectionne celles présentes. Clique un nom pour l’explication.</div>`;
+
+  const drow = document.createElement("div");
+  drow.className="moodRow";
+
+  const selected = new Set(state.moodDraft.distortions||[]);
+  DISTO.forEach(d=>{
+    const b = document.createElement("div");
+    b.className="mchip"+(selected.has(d.k)?" on":"");
+    b.textContent = d.k;
+    b.oncontextmenu = (e)=>{ e.preventDefault(); p4_openDistPop(d); }; // clic-droit = info
+    b.onclick = ()=>{
+      if(selected.has(d.k)) selected.delete(d.k);
+      else selected.add(d.k);
+      state.moodDraft.distortions = [...selected];
+      saveState();
+      renderRight();
+    };
+    b.ondblclick = ()=>p4_openDistPop(d); // double clic = info
+    drow.appendChild(b);
+  });
+  dis.appendChild(drow);
+
+  // need + action suggestion
+  const rec = document.createElement("div");
+  rec.className="section";
+  rec.style.marginTop="10px";
+  const need = NEED_HINT[state.moodDraft.emotion] || "Clarté / repos";
+  rec.innerHTML = `<h3>Besoin probable</h3><div class="small">${escapeHTML(need)}</div>`;
+
+  const asec = document.createElement("div");
+  asec.className="section";
+  asec.style.marginTop="10px";
+  asec.innerHTML = `<h3>Action</h3><div class="small">Choisis une action simple. Pas de débat parlementaire.</div>`;
+
+  const arow = document.createElement("div");
+  arow.className="moodRow";
+  ACTIONS.forEach(a=>{
+    const b = document.createElement("div");
+    b.className="mchip"+(state.moodDraft.actionKey===a.k?" on":"");
+    b.innerHTML = `<span style="font-family:var(--mono); opacity:.75; margin-right:8px">›</span>${escapeHTML(a.t)}`;
+    b.onclick = ()=>{ state.moodDraft.actionKey=a.k; saveState(); renderRight(); };
+    arow.appendChild(b);
+  });
+  asec.appendChild(arow);
+
+  // save
+  const saveRow = document.createElement("div");
+  saveRow.className="row";
+  saveRow.style.marginTop="10px";
+
+  const btnSave = document.createElement("button");
+  btnSave.className="btn primary";
+  btnSave.textContent="Enregistrer";
+  btnSave.onclick = ()=>{
+    const dk = (typeof dayKey==="function") ? dayKey() : (new Date().toISOString().slice(0,10));
+    const entry = {
+      id: (typeof uid==="function") ? uid() : String(Math.random()),
+      day: dk,
+      at: (typeof nowISO==="function") ? nowISO() : new Date().toISOString(),
+      emotion: state.moodDraft.emotion,
+      intensity: clamp(state.moodDraft.intensity,0,10),
+      thoughtKey: state.moodDraft.thoughtKey,
+      distortions: (state.moodDraft.distortions||[]).slice(0,8),
+      need,
+      actionKey: state.moodDraft.actionKey
+    };
+    state.mood.entries.unshift(entry);
+    state.moodPrefs.lastEmotion = entry.emotion;
+    saveState();
+
+    // “Proposition immédiate” → mini modal tips (réutilise tipsModal si dispo)
+    const action = ACTIONS.find(x=>x.k===entry.actionKey) || ACTIONS[0];
+    if($("tipsTitle") && $("tipsMsg") && $("tipsSub") && typeof openModal==="function"){
+      $("tipsTitle").textContent = "Action maintenant";
+      $("tipsMsg").textContent = action.m;
+      $("tipsSub").textContent = `Humeur: ${entry.emotion} (${entry.intensity}/10)`;
+      openModal("tipsModal");
+    }
+    renderRight();
+  };
+
+  const btnClear = document.createElement("button");
+  btnClear.className="btn";
+  btnClear.textContent="Reset";
+  btnClear.onclick = ()=>{
+    state.moodDraft = { emotion:"Calme", intensity:5, thoughtKey:THOUGHTS[0].k, distortions:[], actionKey:ACTIONS[0].k };
+    saveState();
+    renderRight();
+  };
+
+  saveRow.appendChild(btnSave);
+  saveRow.appendChild(btnClear);
+
+  // today summary
+  const sum = document.createElement("div");
+  sum.className="section";
+  sum.style.marginTop="10px";
+  const today = p4_todayMood();
+  const top = p4_topMood(today);
+  const avg = p4_avgIntensity(today);
+  sum.innerHTML = `<h3>Aujourd’hui</h3><div class="small">${today.length? `${today.length} entrées · dominante: ${top} · intensité moyenne: ${avg}/10` : "Aucune entrée."}</div>`;
+
+  if(today.length){
+    const list = document.createElement("div");
+    list.style.marginTop="10px";
+    list.innerHTML = today.slice(0,12).map(e=>{
+      const col = MOOD_COLORS[e.emotion] || "rgba(180,180,200,.5)";
+      const th = THOUGHTS.find(x=>x.k===e.thoughtKey);
+      const act = ACTIONS.find(x=>x.k===e.actionKey);
+      const time = new Date(e.at).toLocaleTimeString("fr-BE",{hour:"2-digit",minute:"2-digit"});
+      return `
+        <div style="border-bottom:1px solid var(--lineA); padding:10px 6px">
+          <div style="display:flex; justify-content:space-between; gap:10px; align-items:center">
+            <div style="font-weight:800">
+              <span style="display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid var(--lineA);background:${col}; margin-right:8px"></span>
+              ${escapeHTML(e.emotion)} · ${e.intensity}/10
+            </div>
+            <div class="small">${time}</div>
+          </div>
+          <div class="small" style="margin-top:6px">pensée: ${escapeHTML(th?th.t:e.thoughtKey)} · action: ${escapeHTML(act?act.t:e.actionKey)}</div>
+          ${e.distortions?.length? `<div class="small" style="margin-top:6px">distorsions: ${e.distortions.map(escapeHTML).join(", ")}</div>`:""}
+        </div>
+      `;
+    }).join("");
+    sum.appendChild(list);
+  }
+
+  s.appendChild(th);
+  s.appendChild(dis);
+  s.appendChild(rec);
+  s.appendChild(asec);
+  s.appendChild(saveRow);
+  s.appendChild(sum);
+
+  wrap.appendChild(s);
+  return wrap;
+}
+
+/* =========================
+   6) Calendrier humeur — utile
+   - heatmap 50 jours
+   - clic jour: résumé + suggestion d’action
+========================= */
+function p4_dayMoodSummary(day){
+  const list = (state.mood.entries||[]).filter(e=>e.day===day);
+  if(!list.length) return null;
+  const top = p4_topMood(list);
+  const avg = p4_avgIntensity(list);
+  return { list, top, avg };
+}
+function p4_viewMoodCalendar(){
+  const wrap = document.createElement("div");
+  const s = document.createElement("div");
+  s.className="section";
+  s.innerHTML = `<h3>Calendrier humeur</h3><div class="small">Clique un jour → résumé + action suggérée.</div>`;
+
+  const detail = document.createElement("div");
+  detail.className="section";
+  detail.style.marginTop="10px";
+  detail.innerHTML = `<h3>Détail</h3><div class="small">Choisis un jour.</div>`;
+
+  const grid = document.createElement("div");
+  grid.className="mcal";
+
+  const today = new Date();
+  for(let i=49;i>=0;i--){
+    const d = new Date(today.getTime() - i*24*60*60*1000);
+    const day = d.toISOString().slice(0,10);
+    const sum = p4_dayMoodSummary(day);
+
+    const cell = document.createElement("div");
+    cell.className="mcalCell";
+    cell.title = day;
+
+    const ink = document.createElement("div");
+    ink.className="mcalInk";
+    const top = sum?.top;
+    ink.style.background = top ? (MOOD_COLORS[top] || "rgba(180,180,200,.5)") : "transparent";
+    ink.style.opacity = sum ? clamp((sum.avg/10)*0.35 + 0.10, 0.12, 0.38) : 0;
+
+    const txt = document.createElement("div");
+    txt.className="mcalTxt";
+    txt.textContent = String(d.getDate()).padStart(2,"0");
+
+    cell.appendChild(ink);
+    cell.appendChild(txt);
+
+    cell.onclick = ()=>{
+      const s2 = p4_dayMoodSummary(day);
+      if(!s2){
+        detail.innerHTML = `<h3>${day}</h3><div class="small">Aucune entrée.</div>`;
+        return;
+      }
+      const act = ACTIONS[0];
+      // suggestion: si top mood “anxiété/stress” -> PHYSIO, si tristesse -> DEFUSION, colère -> OPPOSITE, sinon LASER
+      let sug = "LASER";
+      if(["Anxiété","Stress","Peur"].includes(s2.top)) sug="PHYSIO";
+      if(["Tristesse","Honte","Culpabilité","Solitude"].includes(s2.top)) sug="DEFUSION";
+      if(["Colère","Frustration","Irritabilité"].includes(s2.top)) sug="OPPOSITE";
+      const action = ACTIONS.find(x=>x.k===sug) || act;
+
+      const col = MOOD_COLORS[s2.top] || "rgba(180,180,200,.5)";
+      detail.innerHTML = `
+        <h3>${day}</h3>
+        <div class="small">
+          <span style="display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid var(--lineA);background:${col}; margin-right:8px"></span>
+          dominante: <b>${escapeHTML(s2.top)}</b> · intensité moyenne: <b>${s2.avg}/10</b> · entrées: <b>${s2.list.length}</b>
+        </div>
+        <div class="small" style="margin-top:10px"><b>Action suggérée</b>: ${escapeHTML(action.t)} — ${escapeHTML(action.m)}</div>
+        <div style="margin-top:10px" class="small"><b>Résumé</b>:
+          ${s2.list.slice(0,10).map(e=>`${escapeHTML(e.emotion)}(${e.intensity})`).join(" · ")}
+        </div>
+      `;
+    };
+
+    grid.appendChild(cell);
+  }
+
+  s.appendChild(grid);
+  wrap.appendChild(s);
+  wrap.appendChild(detail);
+  return wrap;
+}
+
+/* =========================
+   7) Hook: renderAll applique aussi le renderRight tab si open
+========================= */
+const __renderAll_prev4 = (typeof window.renderAll==="function") ? window.renderAll : null;
+window.renderAll = function(){
+  if(__renderAll_prev4) __renderAll_prev4();
+  // si panneau droit ouvert, rerender (sans flicker lourd)
+  const rp = $("rightPanel");
+  if(rp && rp.classList.contains("open")) renderRight();
+};
+
+/* =========================
+   8) Boot PARTIE 4
+========================= */
+(function bootPart4(){
+  if(!state.rightTab) state.rightTab = "sets";
+  saveState();
+  // si panneau droit déjà ouvert
+  const rp = $("rightPanel");
+  if(rp && rp.classList.contains("open")) renderRight();
+})();
+</script> 
+
+<!-- ===========================
+PARTIE 5 / 6 — Pomodoro GRAND sur l’écran principal + Focus démarre le décompte + Kiffance “invisible” (banque énorme, pas affichée)
+À coller APRÈS la PARTIE 4.
+=========================== -->
+
+<style>
+/* ---------- PARTIE 5: Pomodoro widget (main) ---------- */
+.pomoCard{
+  width:100%;
+  border:1px solid var(--lineA);
+  border-radius: var(--radius);
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.pomoLeft{ display:flex; flex-direction:column; gap:4px; min-width:0; }
+.pomoTitle{
+  font-family: var(--mono);
+  font-size:12px;
+  letter-spacing:.06em;
+  color: color-mix(in srgb, var(--fg) 70%, transparent);
+}
+.pomoTime{
+  font-family: var(--mono);
+  font-size: clamp(22px, 3.2vw, 34px);
+  letter-spacing:.05em;
+  font-weight: 860;
+  line-height:1;
+}
+.pomoSub{
+  font-size:12px;
+  color: color-mix(in srgb, var(--fg) 60%, transparent);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.pomoBtns{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.pomoIcon{
+  width:44px; height:40px;
+  border-radius: var(--radius2);
+  border:1px solid var(--lineA);
+  background: transparent;
+  box-shadow: var(--shadow);
+  cursor:pointer;
+  user-select:none;
+  display:grid;
+  place-items:center;
+  font-family: var(--mono);
+  font-size:14px;
+}
+.pomoIcon:hover{ background: color-mix(in srgb, var(--glass2) 55%, transparent); }
+.pomoIcon:active{ transform: translateY(1px); }
+.pomoBigBtn{
+  border:1px solid var(--lineA);
+  border-radius: var(--radius2);
+  padding: 10px 12px;
+  background: linear-gradient(180deg, var(--glass2), transparent);
+  box-shadow: var(--shadow);
+  cursor:pointer;
+  user-select:none;
+  font-size:12px;
+}
+.pomoBigBtn:hover{ background: color-mix(in srgb, var(--glass2) 70%, transparent); }
+
+/* Modal Pomodoro settings */
+#pomoModal .modalCard{ width:min(760px, 94vw); }
+.pomoGrid{
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap:10px;
+}
+@media (max-width:640px){
+  .pomoGrid{ grid-template-columns: 1fr; }
+}
+</style>
+
+<!-- Modal Pomodoro -->
+<div class="modal" id="pomoModal">
+  <div class="modalCard">
+    <div class="modalHead">
+      <div class="mh">Pomodoro</div>
+      <div class="small">Clique n’importe où pour fermer</div>
+    </div>
+
+    <div class="section">
+      <h3>Réglage rapide</h3>
+      <div class="pomoGrid">
+        <div>
+          <div class="small" id="pomoSetLabel">Durée: —</div>
+          <input id="pomoSetRange" type="range" min="5" max="90" step="1" value="25" />
+          <div class="small" style="margin-top:8px">
+            Astuce: en Focus, le Pomodoro peut démarrer automatiquement.
+          </div>
+        </div>
+        <div>
+          <div class="small" id="pomoStateLine">État: —</div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn primary" id="pomoStartBtn">Démarrer</button>
+            <button class="btn" id="pomoStopBtn">Arrêter</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn" id="pomoPlus5">+5</button>
+            <button class="btn" id="pomoMinus5">-5</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="height:10px"></div>
+
+    <div class="section">
+      <h3>Raccourcis</h3>
+      <div class="small">Espace = pause/reprise du chronomètre général (si aucun champ n’est focus).</div>
+      <div class="small">Pomodoro = décompte indépendant (Focus-friendly).</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+  PARTIE 5 / 6:
+  - Ajoute Pomodoro GRAND sous la barre de progression (main)
+  - Focus: garde ELIMINATOR + barre + tâche + roulette + dégommage + (undo/notes/pause) + Pomodoro visible
+  - Pomodoro: décompte mm:ss, cliquable → réglages (modal)
+  - Fin Pomodoro: propose une KIFFANCE (sans afficher la banque brute)
+  - Kiffance: banque beaucoup plus large + UI “invisible” (tirage uniquement)
+------------------------------------------------------------------ */
+
+/* =========================
+   1) Kiffance: banque énorme (seed si trop petite)
+   - Zéro emoji couleur: juste texte/symboles mono (◇ ▢ ▣ etc.)
+========================= */
+(function p5_seedKiffanceHuge(){
+  try{
+    if(!state.kiffance) state.kiffance = { bank: {"5":[], "10":[], "15":[], "25":[]} };
+    const bank = state.kiffance.bank ||= {"5":[], "10":[], "15":[], "25":[]};
+
+    // si déjà “grosse” on n’écrase pas, on complète un peu
+    const size = (bank["5"]?.length||0) + (bank["10"]?.length||0) + (bank["15"]?.length||0) + (bank["25"]?.length||0);
+    if(size >= 140) return;
+
+    const addMany = (k, arr)=>{
+      const cur = bank[k] ||= [];
+      const set = new Set(cur);
+      arr.forEach(x=>{ if(x && !set.has(x)){ cur.push(x); set.add(x); } });
+      // cap soft
+      if(cur.length>220) cur.length = 220;
+    };
+
+    addMany("5", [
+      "◇ Bois un verre d’eau comme un samouraï: debout, digne, silencieux.",
+      "◇ 12 respirations lentes. Tu n’es pas une locomotive en feu.",
+      "◇ Marche 60 secondes. Oui, même sur place. L’Empire apprécie.",
+      "◇ Étire nuque/épaules 45 secondes. Déplie ton humanité.",
+      "◇ Ouvre une fenêtre 30 secondes. Échange d’air avec la réalité.",
+      "◇ Nettoie une surface 30 secondes. Mini-exorcisme du chaos.",
+      "◇ Regarde loin 20 secondes. Tes yeux aussi ont droit au repos.",
+      "◇ “Reset posture”: épaules bas, mâchoire loose, langue au palais.",
+      "◇ Fais 10 squats lents. Tu n’es pas en sucre (normalement).",
+      "◇ Débranche une distraction: onglet inutile, notif, bruit.",
+      "◇ Dépose 10 objets à leur place. Pas 11. Tu es un ninja, pas une éponge.",
+      "◇ Mets un timer 2 min et fixe un point. Méditation low-cost.",
+      "◇ Lavage de mains conscient (30s). Oui, c’est stupidement efficace.",
+      "◇ “Micro-victoire”: écris 1 ligne sur un papier, puis stop.",
+      "◇ Étirement doigts/poignets (si clavier): tes tendons te remercient.",
+      "◇ Respire: 4 secondes inspire, 6 secondes expire, x6.",
+      "◇ Mini-scan: faim? soif? froid? corrige 1 variable.",
+      "◇ Range UN fichier. Un seul. Ce n’est pas un déménagement."
+    ]);
+
+    addMany("10", [
+      "▢ Mini-reset: eau + toilette + retour.",
+      "▢ Marche 6 minutes + 4 minutes retour calme.",
+      "▢ Décharge mentale: 10 lignes max, puis reprise (le cerveau râle, tu souris).",
+      "▢ “Zone claire”: vide un coin de table. Un seul. Bannière plantée.",
+      "▢ Snack simple sans écran. Mastication = diplomatie intérieure.",
+      "▢ Étirements 4 min + 6 respirations lentes.",
+      "▢ Détends mâchoire/visage 2 min. Tu n’es pas un casque médiéval.",
+      "▢ Musique calme 1 morceau. Pas de scroll, pas de négociation.",
+      "▢ Douche éclair mains/visage/nuque. Tu reviens en HD.",
+      "▢ Écris 3 choses “faites” aujourd’hui (même minuscules). Preuve de vie.",
+      "▢ “Anti-panique”: liste 3 actions possibles. Choisis la plus petite."
+    ]);
+
+    addMany("15", [
+      "▣ Pause active: marche 10 + eau 5.",
+      "▣ Respiration + étirements: 7 min + 8 min.",
+      "▣ Rangement éclair: 30 objets. Pas plus. C’est un raid, pas une guerre.",
+      "▣ Sortie dehors 10 min. Tu reviens avec un cerveau lavé.",
+      "▣ Mini-sieste assise 8–12 min (si possible) + eau.",
+      "▣ “Défusion”: 5 minutes à écrire « j’ai la pensée que… » puis stop.",
+      "▣ Prépare ton prochain démarrage: ouvre le bon doc, ferme le reste.",
+      "▣ Thé/infusion ritualisé. Tu es un mage, pas un hamster.",
+      "▣ Étirements hanches/jambes (si station assise): 12 minutes, puis retour."
+    ]);
+
+    addMany("25", [
+      "■ Vraie pause: 20 min hors écran + 5 min reprise douce.",
+      "■ Marche tranquille + retour avec une seule priorité.",
+      "■ Micro-sieste 15–20 min + eau + reprise.",
+      "■ “Sanctuaire”: ranger 1 zone entière (tiroir / sac) sans perfection.",
+      "■ Lecture papier 10–15 min (pas d’info anxiogène) + retour.",
+      "■ Étirements complets 12 min + respiration 8 min + eau.",
+      "■ “Rituel de reprise”: doc ouvert + 1 étorion écrit + timer 5.",
+      "■ Pause musique: 3 morceaux. Zéro écran. Tu es un conquérant, pas un algorithme."
+    ]);
+
+    saveState();
+  }catch(e){}
+})();
+
+/* =========================
+   2) Kiffance: tirage “invisible”
+   - Utilise tipsModal pour afficher 1 idée
+========================= */
+function p5_pickKiffanceBucket(){
+  // choisit un bucket cohérent avec le contexte: si pomodoro vient de finir => 5/10
+  const mins = [5,10,15,25];
+  return String(mins[Math.floor(Math.random()*mins.length)]);
+}
+function p5_showKiffance(minStr){
+  const bank = state.kiffance?.bank || {};
+  const arr = bank[String(minStr)] || [];
+  if(!arr.length) return;
+
+  const msg = arr[Math.floor(Math.random()*arr.length)];
+  if($("tipsTitle") && $("tipsMsg") && $("tipsSub") && typeof openModal==="function"){
+    $("tipsTitle").textContent = `Kiffance ${minStr} min`;
+    $("tipsMsg").textContent = msg;
+    $("tipsSub").textContent = "Décompression utile → puis reprise.";
+    openModal("tipsModal");
+  }
+}
+
+/* Patch: fin de pomodoro => Kiffance plutôt que nudge */
+const __tickPomodoro_prev5 = (typeof tickPomodoro==="function") ? tickPomodoro : null;
+window.tickPomodoro = function(){
+  const left = (typeof pomodoroLeft==="function") ? pomodoroLeft() : null;
+  if(left===null) return;
+  if(left<=0){
+    if(typeof stopPomodoro==="function") stopPomodoro();
+
+    // propose kiffance courte
+    const min = "5";
+    p5_showKiffance(min);
+    // (optionnel) mini confetti discret? NON: on reste sobre.
+    return;
+  }
+};
+
+/* =========================
+   3) Kiffance UI (drawer gauche): plus d’édition visible
+   - Remplace viewKiffance si elle existe
+========================= */
+if(typeof window.viewKiffance === "function"){
+  window.viewKiffance = function(){
+    const wrap = document.createElement("div");
+
+    const s = document.createElement("div");
+    s.className="section";
+    s.innerHTML = `<h3>Kiffance</h3><div class="small">Tirage uniquement. Banque invisible. Le but: redescendre la pression sans partir en orbite.</div>`;
+    const row = document.createElement("div");
+    row.className="row";
+    row.style.marginTop="10px";
+
+    const mkBtn = (label, min)=>{
+      const b = document.createElement("button");
+      b.className="btn primary";
+      b.textContent = label;
+      b.onclick = ()=>p5_showKiffance(String(min));
+      return b;
+    };
+
+    row.appendChild(mkBtn("5 min", 5));
+    row.appendChild(mkBtn("10 min", 10));
+    row.appendChild(mkBtn("15 min", 15));
+    row.appendChild(mkBtn("25 min", 25));
+    s.appendChild(row);
+
+    const s2 = document.createElement("div");
+    s2.className="section";
+    s2.style.marginTop="10px";
+    s2.innerHTML = `<h3>Mode ninja</h3>
+      <div class="small">Astuce: si tu tires une kiffance, mets un timer réel. Sinon tu vas “kiffer” 47 minutes.</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="kifReroll">Relancer</button>
+        <button class="btn" id="kifRandom">Surprise</button>
+      </div>
+    `;
+
+    // handlers post-insert
+    setTimeout(()=>{
+      const rr = document.getElementById("kifReroll");
+      const ra = document.getElementById("kifRandom");
+      if(rr) rr.onclick = ()=>{
+        const m = p5_pickKiffanceBucket();
+        p5_showKiffance(m);
+      };
+      if(ra) ra.onclick = ()=>{
+        const buckets = ["5","10","15","25"];
+        const m = buckets[Math.floor(Math.random()*buckets.length)];
+        p5_showKiffance(m);
+      };
+    },0);
+
+    wrap.appendChild(s);
+    wrap.appendChild(document.createElement("div")).style.height="10px";
+    wrap.appendChild(s2);
+
+    return wrap;
+  };
+}
+
+/* =========================
+   4) Pomodoro sur l’écran principal (grand)
+   - injecte la card sous la barre de progression
+   - clic ouvre modal “Pomodoro”
+========================= */
+function p5_fmtMMSS(ms){
+  const s = Math.floor(ms/1000);
+  const mm = String(Math.floor(s/60)).padStart(2,"0");
+  const ss = String(s%60).padStart(2,"0");
+  return `${mm}:${ss}`;
+}
+function p5_pomoRemaining(){
+  if(!state.timer?.pomodoroRunning || !state.timer?.pomodoroEndsAt) return null;
+  return Math.max(0, state.timer.pomodoroEndsAt - Date.now());
+}
+function p5_renderPomoCard(){
+  const host = document.getElementById("pomoCardHost");
+  if(!host) return;
+
+  const running = !!state.timer.pomodoroRunning;
+  const left = p5_pomoRemaining();
+  const show = running ? p5_fmtMMSS(left||0) : `${String(state.timer.pomodoroMin||25).padStart(2,"0")}:00`;
+
+  const status = running ? "En cours" : "Prêt";
+  const curTask = (typeof getTaskById==="function") ? getTaskById(state.currentTaskId) : null;
+  const sub = curTask ? `cible: ${curTask.title}` : "aucune cible";
+
+  host.innerHTML = `
+    <div class="pomoCard" id="pomoCard">
+      <div class="pomoLeft">
+        <div class="pomoTitle">Pomodoro</div>
+        <div class="pomoTime" id="pomoTime">${show}</div>
+        <div class="pomoSub" id="pomoSub">${escapeHTML(status)} · ${escapeHTML(sub)}</div>
+      </div>
+      <div class="pomoBtns">
+        <div class="pomoIcon" id="pomoPlay" title="Start/Stop">${running ? "■" : "▶"}</div>
+        <div class="pomoIcon" id="pomoCog" title="Réglages">≋</div>
+        <div class="pomoBigBtn" id="pomoQuick" title="Kiffance rapide">kiffance</div>
+      </div>
+    </div>
+  `;
+
+  const play = document.getElementById("pomoPlay");
+  const cog = document.getElementById("pomoCog");
+  const quick = document.getElementById("pomoQuick");
+
+  if(play) play.onclick = (e)=>{
+    e.stopPropagation();
+    if(state.timer.pomodoroRunning){
+      if(typeof stopPomodoro==="function") stopPomodoro();
+    }else{
+      if(typeof startPomodoro==="function") startPomodoro();
+    }
+    saveState();
+    renderAll();
+  };
+  if(cog) cog.onclick = (e)=>{ e.stopPropagation(); p5_openPomoModal(); };
+  if(quick) quick.onclick = (e)=>{ e.stopPropagation(); p5_showKiffance("5"); };
+}
+
+function p5_openPomoModal(){
+  // sync UI
+  const r = document.getElementById("pomoSetRange");
+  const lab = document.getElementById("pomoSetLabel");
+  const st = document.getElementById("pomoStateLine");
+  if(r){
+    r.value = String(state.timer.pomodoroMin||25);
+    const v = parseInt(r.value,10)||25;
+    if(lab) lab.textContent = `Durée: ${v} min`;
+  }
+  if(st){
+    st.textContent = state.timer.pomodoroRunning ? `État: en cours (${p5_fmtMMSS(p5_pomoRemaining()||0)} restantes)` : "État: inactif";
+  }
+  if(typeof openModal==="function") openModal("pomoModal");
+}
+
+/* modal handlers */
+(function p5_bindPomoModal(){
+  const r = document.getElementById("pomoSetRange");
+  const lab = document.getElementById("pomoSetLabel");
+  const start = document.getElementById("pomoStartBtn");
+  const stop = document.getElementById("pomoStopBtn");
+  const plus = document.getElementById("pomoPlus5");
+  const minus = document.getElementById("pomoMinus5");
+
+  const syncLabel = ()=>{
+    const v = parseInt(r.value,10)||25;
+    if(lab) lab.textContent = `Durée: ${v} min`;
+  };
+
+  if(r){
+    r.addEventListener("input", ()=>{
+      syncLabel();
+      state.timer.pomodoroMin = clamp(parseInt(r.value,10)||25, 5, 90);
+      saveState();
+      renderAll();
+    });
+    syncLabel();
+  }
+
+  if(plus) plus.onclick = (e)=>{
+    e.stopPropagation();
+    const v = clamp((state.timer.pomodoroMin||25)+5, 5, 90);
+    state.timer.pomodoroMin = v;
+    if(r) r.value = String(v);
+    syncLabel();
+    saveState(); renderAll();
+  };
+  if(minus) minus.onclick = (e)=>{
+    e.stopPropagation();
+    const v = clamp((state.timer.pomodoroMin||25)-5, 5, 90);
+    state.timer.pomodoroMin = v;
+    if(r) r.value = String(v);
+    syncLabel();
+    saveState(); renderAll();
+  };
+
+  if(start) start.onclick = (e)=>{
+    e.stopPropagation();
+    if(typeof startPomodoro==="function") startPomodoro();
+    saveState();
+    renderAll();
+    if(document.getElementById("pomoStateLine")){
+      document.getElementById("pomoStateLine").textContent = `État: en cours (${p5_fmtMMSS(p5_pomoRemaining()||0)} restantes)`;
+    }
+  };
+  if(stop) stop.onclick = (e)=>{
+    e.stopPropagation();
+    if(typeof stopPomodoro==="function") stopPomodoro();
+    saveState();
+    renderAll();
+    if(document.getElementById("pomoStateLine")){
+      document.getElementById("pomoStateLine").textContent = "État: inactif";
+    }
+  };
+})();
+
+/* inject host under progress bar */
+(function p5_injectPomoHost(){
+  const main = document.querySelector(".main");
+  if(!main) return;
+
+  // find barWrap, insert after it
+  const barWrap = main.querySelector(".barWrap");
+  if(!barWrap) return;
+
+  if(document.getElementById("pomoCardHost")) return; // already injected
+
+  const host = document.createElement("div");
+  host.id = "pomoCardHost";
+  host.style.width="100%";
+  host.style.marginTop="10px";
+
+  barWrap.insertAdjacentElement("afterend", host);
+  p5_renderPomoCard();
+})();
+
+/* =========================
+   5) Focus: démarrer Pomodoro automatiquement (option)
+   - Par défaut: ON (mais safe: démarre seulement si pas déjà running)
+========================= */
+if(!state.settings) state.settings = {};
+if(typeof state.settings.autoStartPomodoroOnFocus === "undefined") state.settings.autoStartPomodoroOnFocus = true;
+
+const __toggleFocus_prev5 = (typeof toggleFocus==="function") ? toggleFocus : null;
+window.toggleFocus = function(){
+  if(__toggleFocus_prev5) __toggleFocus_prev5();
+
+  // si focus ON → démarre pomodoro si option active
+  if(state.focus && state.settings.autoStartPomodoroOnFocus){
+    if(!state.timer.pomodoroRunning){
+      if(typeof startPomodoro==="function") startPomodoro();
+      saveState();
+    }
+  }
+  renderAll();
+};
+
+/* =========================
+   6) renderAll: rerender Pomodoro card
+========================= */
+const __renderAll_prev5 = (typeof window.renderAll==="function") ? window.renderAll : null;
+window.renderAll = function(){
+  if(__renderAll_prev5) __renderAll_prev5();
+  p5_renderPomoCard();
+};
+
+/* =========================
+   7) Timer loop: update Pomodoro display each tick
+========================= */
+const __startTimerLoop_prev5 = (typeof startTimerLoop==="function") ? startTimerLoop : null;
+window.startTimerLoop = function(){
+  if(__startTimerLoop_prev5) __startTimerLoop_prev5();
+  // add lightweight repaint
+  setInterval(()=>{ 
+    // update only if host exists
+    if(document.getElementById("pomoCardHost")) p5_renderPomoCard();
+  }, 950);
+};
+
+/* =========================
+   8) Boot PARTIE 5
+========================= */
+(function bootPart5(){
+  // ensure timer object exists
+  state.timer ||= { running:true, startedAt:null, pausedAt:null, pausedTotal:0, pomodoroMin:25, pomodoroRunning:false, pomodoroEndsAt:null };
+  saveState();
+  p5_renderPomoCard();
+})();
+</script> 
+
+<!-- ===========================
+PARTIE 6 / 6 — Polish final + catégories sélectionnables + barre progression plus lisible + exports enrichis + stats/graph + humeur TCC + sets alignés (dans panneau droit) + options style ++
+À coller APRÈS la PARTIE 5.
+=========================== -->
+
+<style>
+/* ---------- PARTIE 6: lisibilité + moins de majuscules ---------- */
+:root{
+  --read: color-mix(in srgb, var(--fg) 88%, transparent);
+  --subread: color-mix(in srgb, var(--fg) 72%, transparent);
+  --hint: color-mix(in srgb, var(--fg) 58%, transparent);
+}
+
+/* rendre le texte “muted” lisible */
+.small, .tag, .pill, .barLabel, .drawerTitle, .rightTitle, .tab, .taskRow .meta{
+  color: var(--subread) !important;
+}
+
+/* boutons: pas tout en majuscules */
+.btn{
+  text-transform:none !important;
+  letter-spacing:.02em !important;
+  font-weight: 720;
+}
+
+/* onglets plus lisibles */
+.tab{
+  text-transform:none !important;
+  letter-spacing:.06em !important;
+}
+
+/* ---------- Barre de progression: plus grande, plus “présente” ---------- */
+.barWrap{ padding: 20px 16px !important; }
+.bar{
+  height: clamp(56px, 9vh, 88px) !important;  /* plus grand */
+  border-radius: calc(var(--radius2) + 2px) !important;
+}
+.barFill{
+  background:
+    radial-gradient(1000px 180px at 20% 50%, color-mix(in srgb, var(--barAccent2) 92%, #000 8%), transparent 55%),
+    linear-gradient(90deg, color-mix(in srgb, var(--barAccent) 90%, #000 10%), transparent 74%) !important;
+}
+.barPct{
+  font-size: 13px !important;
+  color: var(--read) !important;
+}
+
+/* supprimer visuellement les labels au-dessus: on garde mais discret */
+.barRow{ display:none !important; }
+
+/* ---------- Focus mode: épure, garde éléments clés ---------- */
+.focusOn .hero .tag{ display:none !important; }
+.focusOn #hintLine{ display:none !important; }
+
+/* enlever le bouton “done” (✓) si encore présent ailleurs */
+#btnDoneTask{ display:none !important; }
+
+/* ---------- Liste en cours: tools en icônes noir/blanc ---------- */
+.toolBtn{
+  font-size: 13px !important;
+  font-family: var(--mono) !important;
+}
+.toolBtn[data-act="pin"]{ font-weight:900; }
+.toolBtn[data-act="go"]{ font-weight:900; }
+.toolBtn[data-act="edit"]{ font-weight:900; }
+.toolBtn[data-act="del"]{ font-weight:900; }
+
+/* ---------- Graph modal ---------- */
+#statsModal .modalCard{ width:min(980px, 96vw); }
+.chartWrap{
+  width:100%;
+  border:1px solid var(--lineA);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--glass2) 70%, transparent);
+  padding: 12px;
+}
+.chartCanvas{ width:100%; height:240px; display:block; }
+
+/* ---------- Journal humeur: chips & sliders ---------- */
+.moodChips{ display:flex; flex-wrap:wrap; gap:8px; }
+.moodChip{
+  padding: 8px 10px;
+  border:1px solid var(--lineA);
+  border-radius: 999px;
+  cursor:pointer;
+  user-select:none;
+  background: transparent;
+  font-size: 12px;
+  color: var(--subread);
+}
+.moodChip.on{
+  background: linear-gradient(180deg, var(--glass2), transparent);
+  color: var(--read);
+}
+.moodBar{
+  height: 10px;
+  border:1px solid var(--lineA);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass2) 35%, transparent);
+  overflow:hidden;
+}
+.moodBarFill{
+  height:100%;
+  width:50%;
+  background: linear-gradient(90deg, var(--barAccent), color-mix(in srgb, var(--barAccent2) 70%, transparent));
+}
+
+/* calendrier humeur (simple) */
+.moodCal{ display:grid; grid-template-columns: repeat(10, 1fr); gap:6px; }
+.moodCalCell{
+  height:28px;
+  border-radius: var(--radius2);
+  border:1px solid var(--lineA);
+  background: color-mix(in srgb, var(--glass2) 35%, transparent);
+  position:relative;
+  overflow:hidden;
+}
+.moodCalInk{
+  position:absolute; inset:0;
+  opacity:.20;
+  background: var(--barAccent);
+}
+.moodCalTxt{
+  position:absolute; inset:0;
+  display:grid; place-items:center;
+  font-family: var(--mono);
+  font-size:10px;
+  color: var(--hint);
+}
+
+/* sets alignés: unit label + items en ligne */
+.setUnitRow{
+  border:1px solid var(--lineA);
+  border-radius: var(--radius2);
+  padding: 10px;
+  background: color-mix(in srgb, var(--glass2) 40%, transparent);
+  margin-bottom:10px;
+}
+.setUnitHead{
+  display:flex; justify-content:space-between; align-items:center;
+  gap:10px; margin-bottom:8px;
+}
+.setUnitName{
+  font-family: var(--mono);
+  font-size:11px;
+  letter-spacing:.08em;
+  color: var(--subread);
+}
+.setItemsLine{ display:flex; flex-wrap:wrap; gap:8px; }
+.setItemPill{
+  padding: 8px 10px;
+  border:1px solid var(--lineA);
+  border-radius: 999px;
+  cursor:pointer;
+  user-select:none;
+  font-size:12px;
+  background: transparent;
+  color: var(--subread);
+}
+.setItemPill.on{
+  background: linear-gradient(180deg, var(--glass2), transparent);
+  color: var(--read);
+}
+
+/* ---------- Ajout d’options style (4+ bordures) ---------- */
+[data-borders="off"]{ --lineA: rgba(0,0,0,0); }
+[data-borders="thin"]{ --lineA: color-mix(in srgb, var(--fg) 10%, transparent); }
+[data-borders="soft"]{ --lineA: color-mix(in srgb, var(--fg) 14%, transparent); }
+[data-borders="bold"]{ --lineA: color-mix(in srgb, var(--fg) 22%, transparent); }
+
+[data-buttons="ghost"]{ --btnFill: 0; }
+[data-buttons="filled"]{ --btnFill: 1; }
+[data-buttons="soft"]{ --btnFill: 0.6; }
+[data-buttons="flat"]{ --btnFill: 0.25; }
+
+/* ---------- Topbar fixe déjà ok, on améliore contraste ---------- */
+.topbar{
+  background: color-mix(in srgb, var(--glass) 88%, transparent) !important;
+}
+</style>
+
+<!-- Modal Stats / Graph -->
+<div class="modal" id="statsModal">
+  <div class="modalCard">
+    <div class="modalHead">
+      <div class="mh">Stats</div>
+      <div class="small">Clique n’importe où pour fermer</div>
+    </div>
+
+    <div class="section">
+      <h3>Résumé</h3>
+      <div class="row">
+        <div class="pill" id="stRun">—</div>
+        <div class="pill" id="stTime">—</div>
+        <div class="pill" id="stDone">—</div>
+        <div class="pill" id="stLeft">—</div>
+      </div>
+    </div>
+
+    <div style="height:10px"></div>
+
+    <div class="section">
+      <h3>Courbe (7 jours)</h3>
+      <div class="chartWrap">
+        <canvas class="chartCanvas" id="chart7"></canvas>
+      </div>
+      <div class="small" style="margin-top:8px">Courbe: étorions “faits” par jour (approx). Simple, lisible, utile.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+  PARTIE 6 / 6:
+  - Catégories sélectionnables: “liste en cours” filtrable
+  - Outils liste: icônes (pin/go/edit/done/delete) sans couleur
+  - Exports enrichis: +stats +temps +done/left lists +journal humeur
+  - Stats modal avec mini-graph canvas (sans libs)
+  - Journal Humeur TCC: sélection sans texte, distorsions cliquables + micro-proposition
+  - Sets alignés (panneau droit), édition sur demande (moins de surcharge)
+  - Options style ++ (borders/buttons variants)
+------------------------------------------------------------------ */
+
+/* =========================
+   0) Compat: si certaines fonctions n’existent pas
+========================= */
+function p6_safe(fn, fallback){ return (typeof fn==="function") ? fn : fallback; }
+const p6_escapeHTML = (typeof escapeHTML==="function") ? escapeHTML : (s)=>String(s||"").replace(/[&<>"']/g, c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;" }[c]));
+
+/* =========================
+   1) Catégories sélectionnables (liste en cours)
+   - On ajoute state.ui.activeCats = Set array
+========================= */
+state.ui ||= {};
+if(!Array.isArray(state.ui.activeCats)) state.ui.activeCats = []; // si vide => toutes actives
+function p6_allCats(){
+  const cats = new Set();
+  (state.tasks||[]).forEach(t=>{
+    if(t && !t.done){
+      const c = (t.cat||"INBOX").trim() || "INBOX";
+      cats.add(c);
+    }
+  });
+  return Array.from(cats).sort((a,b)=>a.localeCompare(b));
+}
+function p6_catIsActive(cat){
+  const arr = state.ui.activeCats || [];
+  if(arr.length===0) return true; // toutes
+  return arr.includes(cat);
+}
+function p6_toggleCat(cat){
+  const arr = state.ui.activeCats || [];
+  if(arr.length===0){
+    // passer de “toutes” à “juste cat”
+    state.ui.activeCats = [cat];
+  }else{
+    const i = arr.indexOf(cat);
+    if(i>=0) arr.splice(i,1);
+    else arr.push(cat);
+    state.ui.activeCats = arr;
+    if(state.ui.activeCats.length===0){
+      // revient à toutes
+      state.ui.activeCats = [];
+    }
+  }
+  saveState();
+}
+
+/* patch activeTasks() pour respecter filtre catégorie dans liste en cours */
+const __activeTasks_prev6 = (typeof activeTasks==="function") ? activeTasks : null;
+window.activeTasks = function(){
+  const base = __activeTasks_prev6 ? __activeTasks_prev6() : (state.tasks||[]).filter(t=>t && !t.done);
+  // filtre seulement pour “liste en cours” (en dessous & roulette), pas pour l’historique
+  const filtered = base.filter(t=>{
+    const cat = (t.cat||"INBOX").trim() || "INBOX";
+    return p6_catIsActive(cat);
+  });
+  // si filtre vide => normal
+  return filtered;
+};
+
+/* =========================
+   2) Liste en cours: icônes épurées + delete
+========================= */
+function p6_icon(act, pinned){
+  // noir/mono, pas d’emoji couleur
+  if(act==="up") return "↑";
+  if(act==="down") return "↓";
+  if(act==="pin") return pinned ? "■" : "□";
+  if(act==="go") return "◎";
+  if(act==="edit") return "✎";
+  if(act==="done") return "✓";
+  if(act==="del") return "×";
+  return "•";
+}
+
+/* patch renderBelowList pour icônes + delete */
+const __renderBelowList_prev6 = (typeof renderBelowList==="function") ? renderBelowList : null;
+window.renderBelowList = function(){
+  const box = document.getElementById("belowTasks");
+  if(!box) return;
+
+  const list = (typeof sortTasks==="function") ? sortTasks(activeTasks()) : activeTasks();
+  if(list.length===0){
+    box.innerHTML = `<div class="small">Aucune tâche (ou catégories filtrées).</div>`;
+    return;
+  }
+
+  box.innerHTML = list.slice(0,120).map(t=>{
+    const et = t.etorionsTotal||1;
+    const left = t.etorionsLeft??et;
+    const isCur = t.id===state.currentTaskId;
+    return `
+      <div class="taskRow" style="${isCur?"background:linear-gradient(180deg,var(--glass2),transparent); border-radius:var(--radius2); border:1px solid var(--lineA)":""}">
+        <div class="t">${p6_escapeHTML(t.title)}</div>
+        <div class="meta">${left}/${et}</div>
+        <div class="tools">
+          <div class="toolBtn" data-act="up" data-id="${t.id}" title="Monter">${p6_icon("up")}</div>
+          <div class="toolBtn" data-act="down" data-id="${t.id}" title="Descendre">${p6_icon("down")}</div>
+          <div class="toolBtn" data-act="pin" data-id="${t.id}" title="Épingler">${p6_icon("pin", t.pinned)}</div>
+          <div class="toolBtn" data-act="go" data-id="${t.id}" title="Cibler">${p6_icon("go")}</div>
+          <div class="toolBtn" data-act="edit" data-id="${t.id}" title="Éditer">${p6_icon("edit")}</div>
+          <div class="toolBtn" data-act="done" data-id="${t.id}" title="Finir">${p6_icon("done")}</div>
+          <div class="toolBtn" data-act="del" data-id="${t.id}" title="Supprimer">${p6_icon("del")}</div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  box.querySelectorAll(".toolBtn").forEach(b=>{
+    b.onclick = ()=>{
+      const id = b.getAttribute("data-id");
+      const act = b.getAttribute("data-act");
+      const t = (typeof getTaskById==="function") ? getTaskById(id) : (state.tasks||[]).find(x=>x.id===id);
+      if(!t) return;
+
+      if(typeof pushUndo==="function") pushUndo("belowAction");
+
+      if(act==="up" && typeof moveTask==="function") moveTask(id,-1);
+      if(act==="down" && typeof moveTask==="function") moveTask(id,1);
+      if(act==="pin") t.pinned = !t.pinned;
+      if(act==="go" && typeof setCurrentTask==="function") setCurrentTask(id);
+      if(act==="edit" && typeof openTaskEditor==="function"){ openTaskEditor(id); return; }
+      if(act==="done" && typeof completeTask==="function"){ completeTask(id); return; }
+      if(act==="del"){
+        if(!confirm("Supprimer cette tâche ?")) return;
+        state.tasks = (state.tasks||[]).filter(x=>x.id!==id);
+        if(state.currentTaskId===id) state.currentTaskId = null;
+      }
+
+      if(typeof snapshotDay==="function") snapshotDay();
+      saveState();
+      if(typeof renderAll==="function") renderAll();
+    };
+  });
+};
+
+/* =========================
+   3) Drawer Inbox: ajout catégorie chips (filtre)
+   - On patch viewInbox() pour afficher un bloc “catégories actives”
+========================= */
+const __viewInbox_prev6 = (typeof viewInbox==="function") ? viewInbox : null;
+window.viewInbox = function(){
+  const base = __viewInbox_prev6 ? __viewInbox_prev6() : document.createElement("div");
+
+  // inject en haut
+  const cats = p6_allCats();
+  const sec = document.createElement("div");
+  sec.className = "section";
+  sec.innerHTML = `<h3>Catégories (liste en cours)</h3>
+    <div class="small">Clique pour filtrer. Si aucune sélection → toutes actives.</div>
+    <div class="moodChips" id="catChips"></div>
+  `;
+  const chips = sec.querySelector("#catChips");
+  chips.innerHTML = cats.length
+    ? cats.map(c=>`<div class="moodChip ${p6_catIsActive(c)?"on":""}" data-cat="${p6_escapeHTML(c)}">${p6_escapeHTML(c)}</div>`).join("")
+    : `<div class="small">Aucune catégorie (importe des tâches d’abord).</div>`;
+
+  chips.querySelectorAll(".moodChip").forEach(ch=>{
+    ch.onclick = ()=>{
+      const cat = ch.getAttribute("data-cat");
+      p6_toggleCat(cat);
+      // rerender
+      if(typeof renderDrawer==="function") renderDrawer();
+      if(typeof renderAll==="function") renderAll();
+    };
+  });
+
+  // place at top
+  const wrap = document.createElement("div");
+  wrap.appendChild(sec);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+  wrap.appendChild(base);
+  return wrap;
+};
+
+/* =========================
+   4) Paramètres / Apparence: options supplémentaires
+   - Patch viewAppearance() pour border variants + button variants + palette “pastel”
+========================= */
+const __viewAppearance_prev6 = (typeof viewAppearance==="function") ? viewAppearance : null;
+window.viewAppearance = function(){
+  const base = __viewAppearance_prev6 ? __viewAppearance_prev6() : document.createElement("div");
+
+  // Ajoute mini “options pro”
+  const sec = document.createElement("div");
+  sec.className="section";
+  sec.innerHTML = `<h3>Options visuelles</h3>
+    <div class="row">
+      <div>
+        <div class="small" style="margin-bottom:6px">Bordures</div>
+        <select id="p6Borders">
+          <option value="off">off</option>
+          <option value="thin">thin</option>
+          <option value="soft">soft</option>
+          <option value="bold">bold</option>
+        </select>
+      </div>
+      <div>
+        <div class="small" style="margin-bottom:6px">Boutons</div>
+        <select id="p6Buttons">
+          <option value="ghost">ghost</option>
+          <option value="flat">flat</option>
+          <option value="soft">soft</option>
+          <option value="filled">filled</option>
+        </select>
+      </div>
+    </div>
+    <div class="small" style="margin-top:10px">Note: ces options changent l’épaisseur perçue et le “remplissage” sans casser le style vitré.</div>
+  `;
+
+  setTimeout(()=>{
+    const bSel = sec.querySelector("#p6Borders");
+    const btSel = sec.querySelector("#p6Buttons");
+    if(bSel){
+      bSel.value = state.appearance.borders || "soft";
+      bSel.onchange = ()=>{
+        state.appearance.borders = bSel.value;
+        saveState();
+        if(typeof renderAll==="function") renderAll();
+        if(typeof renderDrawer==="function") renderDrawer();
+      };
+    }
+    if(btSel){
+      btSel.value = state.appearance.buttons || "ghost";
+      btSel.onchange = ()=>{
+        state.appearance.buttons = btSel.value;
+        saveState();
+        if(typeof renderAll==="function") renderAll();
+        if(typeof renderDrawer==="function") renderDrawer();
+      };
+    }
+  },0);
+
+  const wrap = document.createElement("div");
+  wrap.appendChild(base);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+  wrap.appendChild(sec);
+  return wrap;
+};
+
+/* =========================
+   5) Stats: modal + graph 7 jours
+========================= */
+function p6_getRunTimeMs(){
+  if(!state.timer?.startedAt) return 0;
+  const now = Date.now();
+  const paused = state.timer.pausedTotal || 0;
+  const extraPaused = state.timer.pausedAt ? (now - state.timer.pausedAt) : 0;
+  return Math.max(0, now - state.timer.startedAt - paused - extraPaused);
+}
+function p6_fmtHMS(ms){
+  const s = Math.floor(ms/1000);
+  const h = Math.floor(s/3600);
+  const m = Math.floor((s%3600)/60);
+  const ss = s%60;
+  if(h>0) return `${h}h ${String(m).padStart(2,"0")}m`;
+  return `${m}m ${String(ss).padStart(2,"0")}s`;
+}
+
+function p6_drawChart7(){
+  const cv = document.getElementById("chart7");
+  if(!cv) return;
+  const ctx = cv.getContext("2d");
+
+  // set canvas size from CSS box
+  const rect = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.floor(rect.width * dpr);
+  cv.height = Math.floor(rect.height * dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  ctx.clearRect(0,0,rect.width,rect.height);
+
+  // data: last 7 days doneEtorions (history)
+  const hist = (state.history||[]).slice().reverse(); // oldest->newest
+  const map = new Map(hist.map(h=>[h.day, h]));
+  const today = new Date();
+  const xs = [];
+  const ys = [];
+  for(let i=6;i>=0;i--){
+    const d = new Date(today.getTime() - i*24*60*60*1000);
+    const dk = (typeof dayKey==="function") ? dayKey(d) : d.toISOString().slice(0,10);
+    const entry = map.get(dk);
+    const v = entry ? (entry.doneEtorions||0) : 0;
+    xs.push(dk.slice(5)); // MM-DD
+    ys.push(v);
+  }
+
+  const maxY = Math.max(1, ...ys);
+  const pad = 18;
+  const w = rect.width, h = rect.height;
+  const plotW = w - pad*2;
+  const plotH = h - pad*2;
+
+  // axes (minimal)
+  ctx.globalAlpha = 0.8;
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--lineA");
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, pad);
+  ctx.lineTo(pad, h-pad);
+  ctx.lineTo(w-pad, h-pad);
+  ctx.stroke();
+
+  // line
+  ctx.globalAlpha = 0.95;
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg");
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ys.forEach((v,i)=>{
+    const x = pad + (i/(ys.length-1))*plotW;
+    const y = (h-pad) - (v/maxY)*plotH;
+    if(i===0) ctx.moveTo(x,y);
+    else ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+
+  // points + labels
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg");
+  ctx.font = "11px " + getComputedStyle(document.documentElement).getPropertyValue("--mono");
+  ctx.globalAlpha = 0.92;
+
+  ys.forEach((v,i)=>{
+    const x = pad + (i/(ys.length-1))*plotW;
+    const y = (h-pad) - (v/maxY)*plotH;
+    ctx.beginPath();
+    ctx.arc(x,y,3,0,Math.PI*2);
+    ctx.fill();
+    // x labels
+    ctx.globalAlpha = 0.65;
+    ctx.fillText(xs[i], x-16, h-6);
+    ctx.globalAlpha = 0.92;
+  });
+}
+
+function p6_openStats(){
+  // compute progress
+  const p = (typeof computeProgress==="function") ? computeProgress() : {baseT:0,remT:0,baseE:0,remE:0};
+  const doneT = (p.baseT - p.remT);
+  const doneE = (state.stats?.etorionsDone||0);
+  const run = `${doneT}/${p.baseT} tâches · ${doneE} étorions`;
+  const time = p6_fmtHMS(p6_getRunTimeMs());
+  const left = `${p.remT} restantes · ${p.remE} étorions`;
+  const done = `${doneT} finies`;
+
+  document.getElementById("stRun").textContent = run;
+  document.getElementById("stTime").textContent = `Temps: ${time}`;
+  document.getElementById("stDone").textContent = done;
+  document.getElementById("stLeft").textContent = left;
+
+  if(typeof openModal==="function") openModal("statsModal");
+  setTimeout(p6_drawChart7, 60);
+}
+
+/* Ajouter un bouton stats discret dans topbar (icône) */
+(function p6_addStatsButton(){
+  const right = document.querySelector(".topbar .right");
+  if(!right) return;
+  if(document.getElementById("btnStats")) return;
+
+  const b = document.createElement("button");
+  b.className = "btn icon keepFocus";
+  b.id = "btnStats";
+  b.title = "Stats";
+  b.textContent = "∿";
+  b.onclick = (e)=>{ e.stopPropagation(); p6_openStats(); };
+  // insert before panel right button if exists
+  const anchor = document.getElementById("btnRight");
+  if(anchor) right.insertBefore(b, anchor);
+  else right.appendChild(b);
+})();
+
+/* =========================
+   6) Export enrichi (JSON/text)
+========================= */
+function p6_exportMeta(){
+  const p = (typeof computeProgress==="function") ? computeProgress() : {baseT:0,remT:0,baseE:0,remE:0,pct:100};
+  const runMs = p6_getRunTimeMs();
+  const doneTasks = (state.tasks||[]).filter(t=>t.done);
+  const leftTasks = (state.tasks||[]).filter(t=>!t.done);
+
+  return {
+    exportedAt: (typeof nowISO==="function") ? nowISO() : new Date().toISOString(),
+    run: {
+      baselineTasks: p.baseT,
+      remainingTasks: p.remT,
+      baselineEtorions: p.baseE,
+      remainingEtorions: p.remE,
+      percentRemaining: p.pct,
+      tasksDone: doneTasks.length,
+      etorionsDone: (state.stats?.etorionsDone||0),
+      runTimeMs: runMs,
+      runTimeHuman: p6_fmtHMS(runMs)
+    },
+    categoriesActive: state.ui?.activeCats || [],
+    tasks: {
+      remainingTitles: leftTasks.map(t=>t.title),
+      doneTitles: doneTasks.map(t=>t.title)
+    },
+    mood: {
+      entries: state.mood?.entries || [],
+      summaryToday: state.mood?.entries ? (state.mood.entries.filter(e=>e.day===((typeof dayKey==="function")?dayKey():new Date().toISOString().slice(0,10)))) : []
+    },
+    history: state.history || []
+  };
+}
+
+/* patch renderExport() (si existe): ajoute json+ enrichi */
+const __renderExport_prev6 = (typeof renderExport==="function") ? renderExport : null;
+window.renderExport = function(mode){
+  // reuse base for text/csv if exist
+  if(!mode) mode = window.exportMode || "text";
+  window.exportMode = mode;
+
+  let out = "";
+  if(mode==="json"){
+    out = JSON.stringify({
+      meta: p6_exportMeta(),
+      state
+    }, null, 2);
+    const ta = document.getElementById("expOut");
+    if(ta) ta.value = out;
+    return;
+  }
+  if(__renderExport_prev6) __renderExport_prev6(mode);
+  else{
+    const ta = document.getElementById("expOut");
+    if(ta) ta.value = out;
+  }
+};
+
+/* =========================
+   7) Journal Humeur TCC (panneau droit) — remplace l’ancienne vue émotions
+   - Sans texte à taper: tout en choix/chips
+   - Distorsions cliquables => explication + “contre-mouvement”
+========================= */
+state.mood ||= { entries: [] };
+const P6_MOODS = [
+  {k:"Calme", w:0.2},
+  {k:"Joie", w:0.2},
+  {k:"Stress", w:0.8},
+  {k:"Anxiété", w:0.85},
+  {k:"Colère", w:0.85},
+  {k:"Tristesse", w:0.75},
+  {k:"Honte", w:0.9},
+  {k:"Fatigue", w:0.65},
+  {k:"Frustration", w:0.8},
+  {k:"Soulagement", w:0.3}
+];
+const P6_THOUGHTS = [
+  "Je dois tout faire parfaitement.",
+  "Si je rate, c’est grave.",
+  "Je n’y arriverai pas.",
+  "Je suis en retard donc c’est foutu.",
+  "Personne ne comprend.",
+  "Je n’ai pas l’énergie.",
+  "Ça ne sert à rien.",
+  "Je devrais déjà être plus avancé·e."
+];
+const P6_ACTIONS = [
+  "1 étorion (30–90s) sur la cible.",
+  "Respiration 4-6 x6.",
+  "Eau + posture + retour.",
+  "Défusion: « j’ai la pensée que… » (30s).",
+  "Action opposée micro (30s).",
+  "Ranger 10 objets (90s).",
+  "Mini-marche 2 minutes."
+];
+
+const P6_DIST = [
+  {k:"Tout ou rien", d:"Noir/blanc. Antidote: nuance (0–100%) + ‘assez bien’.", how:"Écris une version ‘acceptable’ de l’action, puis fais-la."},
+  {k:"Catastrophisme", d:"Le pire devient certitude. Antidote: probabilité + plan B.", how:"Note 2 issues plus probables que la catastrophe, puis 1 micro-action."},
+  {k:"Lecture de pensée", d:"Tu sais ce que les autres pensent (sans preuve).", how:"Cherche 1 preuve, 1 contre-preuve, puis reviens à l’action."},
+  {k:"Doit/Il faut", d:"Règles rigides. Antidote: préférences + flex.", how:"Remplace ‘il faut’ par ‘j’aimerais’ et fais 1 étorion."},
+  {k:"Filtre négatif", d:"Zoom défaut. Antidote: 2 éléments neutres/ok.", how:"Liste 2 faits neutres, puis continue."},
+  {k:"Disqualifier le positif", d:"Tu annules ce qui va bien.", how:"Nommer 1 preuve de compétence, même petite."}
+];
+
+function p6_dayKey(d=new Date()){
+  return (typeof dayKey==="function") ? dayKey(d) : d.toISOString().slice(0,10);
+}
+function p6_addMoodEntry(entry){
+  state.mood.entries.unshift(entry);
+  if(state.mood.entries.length>500) state.mood.entries.length = 500;
+  saveState();
+}
+function p6_moodToday(){
+  const dk = p6_dayKey();
+  return (state.mood.entries||[]).filter(e=>e.day===dk);
+}
+function p6_moodSummary(list){
+  if(!list.length) return null;
+  // top mood by count
+  const map = new Map();
+  list.forEach(e=> map.set(e.mood, (map.get(e.mood)||0)+1));
+  let best=null, v=-1;
+  for(const [k,c] of map.entries()){ if(c>v){ v=c; best=k; } }
+  const avg = Math.round(list.reduce((a,e)=>a+(e.intensity||0),0)/list.length);
+  return {top:best, avg, n:list.length};
+}
+
+function p6_viewMood(){
+  const wrap = document.createElement("div");
+
+  const s = document.createElement("div");
+  s.className="section";
+  s.innerHTML = `<h3>Humeur (TCC)</h3>
+    <div class="small">Choisis → intensité → pensée → biais → action. Zéro roman.</div>
+    <div style="height:10px"></div>
+    <div class="moodChips" id="moodChips"></div>
+    <div style="height:10px"></div>
+    <div class="small" id="moodIntLabel">Intensité: 5/10</div>
+    <div class="moodBar" id="moodBar"><div class="moodBarFill" id="moodBarFill"></div></div>
+    <input id="moodInt" type="range" min="0" max="10" step="1" value="5" style="margin-top:8px" />
+    <div style="height:10px"></div>
+    <div class="small">Pensée</div>
+    <div class="moodChips" id="thoughtChips"></div>
+    <div style="height:10px"></div>
+    <div class="small">Biais (clique pour détail)</div>
+    <div class="moodChips" id="distChips"></div>
+    <div style="height:10px"></div>
+    <div class="small">Action proposée</div>
+    <div class="moodChips" id="actChips"></div>
+    <div style="height:10px"></div>
+    <div class="row">
+      <button class="btn primary" id="moodSave">Enregistrer</button>
+      <button class="btn" id="moodSuggest">Suggérer</button>
+    </div>
+  `;
+
+  // state local
+  let chosenMood = P6_MOODS[0].k;
+  let intensity = 5;
+  let thought = P6_THOUGHTS[0];
+  let dist = P6_DIST[0].k;
+  let act = P6_ACTIONS[0];
+
+  const moodChips = s.querySelector("#moodChips");
+  moodChips.innerHTML = P6_MOODS.map(m=>`<div class="moodChip ${m.k===chosenMood?"on":""}" data-v="${p6_escapeHTML(m.k)}">${p6_escapeHTML(m.k)}</div>`).join("");
+  moodChips.querySelectorAll(".moodChip").forEach(ch=>{
+    ch.onclick = ()=>{
+      chosenMood = ch.getAttribute("data-v");
+      moodChips.querySelectorAll(".moodChip").forEach(x=>x.classList.toggle("on", x===ch));
+    };
+  });
+
+  const thoughtChips = s.querySelector("#thoughtChips");
+  thoughtChips.innerHTML = P6_THOUGHTS.map(t=>`<div class="moodChip ${t===thought?"on":""}" data-v="${p6_escapeHTML(t)}">${p6_escapeHTML(t)}</div>`).join("");
+  thoughtChips.querySelectorAll(".moodChip").forEach(ch=>{
+    ch.onclick = ()=>{
+      thought = ch.getAttribute("data-v");
+      thoughtChips.querySelectorAll(".moodChip").forEach(x=>x.classList.toggle("on", x===ch));
+    };
+  });
+
+  const distChips = s.querySelector("#distChips");
+  distChips.innerHTML = P6_DIST.map(d=>`<div class="moodChip ${d.k===dist?"on":""}" data-v="${p6_escapeHTML(d.k)}">${p6_escapeHTML(d.k)}</div>`).join("");
+  distChips.querySelectorAll(".moodChip").forEach(ch=>{
+    ch.onclick = ()=>{
+      dist = ch.getAttribute("data-v");
+      distChips.querySelectorAll(".moodChip").forEach(x=>x.classList.toggle("on", x===ch));
+
+      const item = P6_DIST.find(x=>x.k===dist);
+      if(item && typeof openModal==="function"){
+        // réutilise tipsModal pour détail + antidote
+        if(document.getElementById("tipsTitle")){
+          document.getElementById("tipsTitle").textContent = item.k;
+          document.getElementById("tipsMsg").textContent = `${item.d}  |  Antidote: ${item.how}`;
+          document.getElementById("tipsSub").textContent = "Détail biais → retour à l’action.";
+          openModal("tipsModal");
+        }
+      }
+    };
+  });
+
+  const actChips = s.querySelector("#actChips");
+  actChips.innerHTML = P6_ACTIONS.map(a=>`<div class="moodChip ${a===act?"on":""}" data-v="${p6_escapeHTML(a)}">${p6_escapeHTML(a)}</div>`).join("");
+  actChips.querySelectorAll(".moodChip").forEach(ch=>{
+    ch.onclick = ()=>{
+      act = ch.getAttribute("data-v");
+      actChips.querySelectorAll(".moodChip").forEach(x=>x.classList.toggle("on", x===ch));
+    };
+  });
+
+  const intLabel = s.querySelector("#moodIntLabel");
+  const intBarFill = s.querySelector("#moodBarFill");
+  const intRange = s.querySelector("#moodInt");
+  const syncInt = ()=>{
+    intensity = parseInt(intRange.value,10)||0;
+    intLabel.textContent = `Intensité: ${intensity}/10`;
+    intBarFill.style.width = `${(intensity/10)*100}%`;
+  };
+  intRange.oninput = syncInt;
+  syncInt();
+
+  s.querySelector("#moodSuggest").onclick = ()=>{
+    // mini suggestion: si intensité haute → action simple
+    if(intensity>=7) act = "Respiration 4-6 x6.";
+    else act = "1 étorion (30–90s) sur la cible.";
+    actChips.querySelectorAll(".moodChip").forEach(x=>{
+      x.classList.toggle("on", x.getAttribute("data-v")===act);
+    });
+  };
+
+  s.querySelector("#moodSave").onclick = ()=>{
+    const entry = {
+      id: (typeof uid==="function") ? uid() : String(Math.random()),
+      day: p6_dayKey(),
+      at: (typeof nowISO==="function") ? nowISO() : new Date().toISOString(),
+      mood: chosenMood,
+      intensity,
+      thought,
+      distortion: dist,
+      action: act
+    };
+    p6_addMoodEntry(entry);
+    if(typeof snapshotDay==="function") snapshotDay();
+    // propose action tout de suite
+    if(document.getElementById("tipsTitle") && typeof openModal==="function"){
+      document.getElementById("tipsTitle").textContent = "Action";
+      document.getElementById("tipsMsg").textContent = act;
+      document.getElementById("tipsSub").textContent = "Proposition immédiate. Petite. Réelle.";
+      openModal("tipsModal");
+    }
+    if(typeof renderRight==="function") renderRight();
+  };
+
+  wrap.appendChild(s);
+
+  // résumé + calendrier
+  const sum = document.createElement("div");
+  sum.className="section";
+  sum.style.marginTop="10px";
+  const today = p6_moodToday();
+  const ssum = p6_moodSummary(today);
+  sum.innerHTML = `<h3>Aujourd’hui</h3>
+    <div class="small">${ssum ? `${ssum.n} entrées · top: ${p6_escapeHTML(ssum.top)} · avg: ${ssum.avg}/10` : "Aucune entrée."}</div>
+  `;
+
+  // mood calendar (50 days)
+  const cal = document.createElement("div");
+  cal.className="section";
+  cal.style.marginTop="10px";
+  cal.innerHTML = `<h3>Calendrier (50 jours)</h3><div class="small">Couleur = intensité moyenne du jour. Clic pour voir le résumé.</div>`;
+  const grid = document.createElement("div");
+  grid.className="moodCal";
+  const todayDate = new Date();
+
+  // map day -> avg intensity
+  const dayMap = new Map();
+  (state.mood.entries||[]).forEach(e=>{
+    const arr = dayMap.get(e.day) || [];
+    arr.push(e);
+    dayMap.set(e.day, arr);
+  });
+
+  for(let i=49;i>=0;i--){
+    const d = new Date(todayDate.getTime() - i*24*60*60*1000);
+    const dk = p6_dayKey(d);
+    const arr = dayMap.get(dk) || [];
+    const avg = arr.length ? Math.round(arr.reduce((a,x)=>a+(x.intensity||0),0)/arr.length) : 0;
+
+    const cell = document.createElement("div");
+    cell.className="moodCalCell";
+    cell.title = `${dk} · ${avg}/10`;
+    const ink = document.createElement("div");
+    ink.className="moodCalInk";
+    ink.style.opacity = (avg/10)*0.30;
+
+    const txt = document.createElement("div");
+    txt.className="moodCalTxt";
+    txt.textContent = String(d.getDate()).padStart(2,"0");
+
+    cell.appendChild(ink);
+    cell.appendChild(txt);
+
+    cell.onclick = ()=>{
+      const entries = dayMap.get(dk) || [];
+      const ssum = p6_moodSummary(entries);
+      if(document.getElementById("tipsTitle") && typeof openModal==="function"){
+        document.getElementById("tipsTitle").textContent = dk;
+        document.getElementById("tipsMsg").textContent = ssum
+          ? `Top: ${ssum.top} · avg: ${ssum.avg}/10 · entrées: ${ssum.n}`
+          : "Aucune entrée.";
+        document.getElementById("tipsSub").textContent = "Météo humeur.";
+        openModal("tipsModal");
+      }
+    };
+
+    grid.appendChild(cell);
+  }
+  cal.appendChild(grid);
+
+  wrap.appendChild(sum);
+  wrap.appendChild(cal);
+
+  return wrap;
+}
+
+/* Patch renderRight: remplacer l’onglet émotions par humeur */
+const __renderRight_prev6 = (typeof renderRight==="function") ? renderRight : null;
+window.renderRight = function(){
+  if(!__renderRight_prev6) return;
+
+  // on appelle original pour construire tabs, puis on remplace le body si onglet emotions
+  __renderRight_prev6();
+
+  // remplacer label de tab “ÉMOTIONS” en “Humeur”
+  const tabs = document.getElementById("rightTabs");
+  if(tabs){
+    tabs.querySelectorAll(".tab").forEach(t=>{
+      if(t.textContent.trim().toLowerCase().includes("émotions") || t.textContent.trim().toLowerCase().includes("emotions")){
+        t.textContent = "Humeur";
+      }
+    });
+  }
+
+  if(state.rightTab==="emotions"){
+    const body = document.getElementById("rightBody");
+    if(body){
+      body.innerHTML = "";
+      body.appendChild(p6_viewMood());
+    }
+  }
+};
+
+/* =========================
+   8) Sets alignés (panneau droit): moins surcharge, édition seulement si “éditer”
+   - Remplace viewRightSets() => affichage direct ligne par ligne (unit + items pills)
+========================= */
+const __viewRightSets_prev6 = (typeof viewRightSets==="function") ? viewRightSets : null;
+window.viewRightSets = function(){
+  const wrap = document.createElement("div");
+  if(typeof ensureSelectedSet==="function") ensureSelectedSet();
+
+  const sTop = document.createElement("div");
+  sTop.className="section";
+  sTop.innerHTML = `<h3>Sets</h3><div class="small">Deux sets par défaut (éditables). Affichage aligné par unité. Édition seulement si nécessaire.</div>`;
+
+  const row = document.createElement("div");
+  row.className="row";
+
+  const setSel = document.createElement("select");
+  (state.sets?.list||[]).forEach(s=>{
+    const op = document.createElement("option");
+    op.value = s.id;
+    op.textContent = s.title || "Set";
+    if(s.id===state.sets.selectedId) op.selected=true;
+    setSel.appendChild(op);
+  });
+  setSel.onchange = ()=>{
+    state.sets.selectedId = setSel.value;
+    saveState();
+    renderRight();
+  };
+
+  const btnNew = document.createElement("button");
+  btnNew.className="btn primary";
+  btnNew.textContent="Nouveau";
+  btnNew.onclick = ()=>{
+    if(typeof addSet==="function") addSet();
+    saveState();
+    renderRight();
+  };
+
+  const btnEdit = document.createElement("button");
+  btnEdit.className="btn";
+  btnEdit.textContent="Éditer";
+  btnEdit.onclick = ()=>{
+    if(typeof openSetEditor==="function") openSetEditor(state.sets.selectedId);
+  };
+
+  row.appendChild(setSel);
+  row.appendChild(btnNew);
+  row.appendChild(btnEdit);
+  sTop.appendChild(row);
+
+  wrap.appendChild(sTop);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+
+  // content set aligné
+  const set = (typeof selectedSet==="function") ? selectedSet() : null;
+  if(!set){
+    const emp = document.createElement("div");
+    emp.className="section";
+    emp.innerHTML = `<h3>—</h3><div class="small">Aucun set.</div>`;
+    wrap.appendChild(emp);
+    return wrap;
+  }
+  if(typeof initSetChecksForToday==="function") initSetChecksForToday(set);
+
+  const dk = p6_dayKey();
+  set.checks ||= {};
+  set.checks[dk] ||= {};
+  const checks = set.checks[dk];
+
+  const sGrid = document.createElement("div");
+  sGrid.className="section";
+  sGrid.innerHTML = `<h3>${p6_escapeHTML(set.title||"Set")}</h3>
+    <div class="small">${set.unitCount||0} ${p6_escapeHTML(set.unitName||"Unité")} · ${set.items?.length||0} items</div>
+  `;
+
+  const sum = (typeof summarizeSetToday==="function") ? summarizeSetToday(set.id) : {done:0,total:0};
+  const meta = document.createElement("div");
+  meta.className="small";
+  meta.style.marginTop="8px";
+  meta.textContent = `${sum.done}/${sum.total} cochés aujourd’hui`;
+  sGrid.appendChild(meta);
+
+  const tools = document.createElement("div");
+  tools.className="row";
+  tools.style.marginTop="10px";
+  const btnReset = document.createElement("button");
+  btnReset.className="btn";
+  btnReset.textContent="Reset jour";
+  btnReset.onclick = ()=>{
+    if(typeof resetSetToday==="function") resetSetToday(set.id);
+    saveState();
+    renderRight();
+  };
+  const btnDel = document.createElement("button");
+  btnDel.className="btn";
+  btnDel.textContent="Supprimer";
+  btnDel.onclick = ()=>{
+    if(!confirm("Supprimer ce set ?")) return;
+    if(typeof deleteSet==="function") deleteSet(set.id);
+    saveState();
+    renderRight();
+  };
+  tools.appendChild(btnReset);
+  tools.appendChild(btnDel);
+  sGrid.appendChild(tools);
+
+  wrap.appendChild(sGrid);
+  wrap.appendChild(document.createElement("div")).style.height="10px";
+
+  const unitsWrap = document.createElement("div");
+  // units
+  for(let u=0; u<(set.unitCount||0); u++){
+    const unit = document.createElement("div");
+    unit.className="setUnitRow";
+
+    // header
+    const head = document.createElement("div");
+    head.className="setUnitHead";
+    const nm = document.createElement("div");
+    nm.className="setUnitName";
+    nm.textContent = `${set.unitName||"Unité"} ${u+1}`;
+    const unitDone = (set.items||[]).reduce((a,_,i)=>a + (checks[`u${u}_i${i}`]?1:0),0);
+    const meta = document.createElement("div");
+    meta.className="small";
+    meta.textContent = `${unitDone}/${(set.items||[]).length}`;
+    head.appendChild(nm);
+    head.appendChild(meta);
+    unit.appendChild(head);
+
+    // items line
+    const line = document.createElement("div");
+    line.className="setItemsLine";
+    (set.items||[]).forEach((it,i)=>{
+      const key = `u${u}_i${i}`;
+      const on = !!checks[key];
+      const pill = document.createElement("div");
+      pill.className = "setItemPill" + (on?" on":"");
+      pill.textContent = it;
+      pill.onclick = ()=>{
+        // toggle
+        checks[key] = !checks[key];
+        saveState();
+        renderRight();
+      };
+      line.appendChild(pill);
+    });
+    unit.appendChild(line);
+
+    unitsWrap.appendChild(unit);
+  }
+  wrap.appendChild(unitsWrap);
+
+  return wrap;
+};
+
+/* =========================
+   9) Taglines: moins niais, plus conquérant absurde
+   - Patch TAGLINE_POOL si existe
+========================= */
+if(Array.isArray(window.TAGLINE_POOL)){
+  window.TAGLINE_POOL = [
+    "Le Royaume du Chaos recule. Tu avances sans négocier.",
+    "Ninja souverain: une cible, un geste, un monde qui se range.",
+    "Conquête propre: pas de drame, juste des résultats.",
+    "Le boss ‘Procrastination’ a demandé une trêve. Refusée.",
+    "Tu ne ‘gères’ pas. Tu domines élégamment.",
+    "L’Empire exige un étorion. Tu obéis avec panache.",
+    "Silence. Précision. Victoire. (Et eau.)",
+    "Tu poses une balise dans le temps. Le temps s’incline."
+  ];
+}
+
+/* =========================
+   10) Progress: enlever labels & info -> déjà fait CSS, on garde % uniquement
+========================= */
+const __renderProgress_prev6 = (typeof renderProgress==="function") ? renderProgress : null;
+window.renderProgress = function(){
+  if(!__renderProgress_prev6) return;
+  __renderProgress_prev6();
+  // on masque barInfo si existe
+  const bi = document.getElementById("barInfo");
+  if(bi) bi.textContent = "";
+};
+
+/* =========================
+   11) Bouton “liste” en focus: remplace l’ancien ✓ par toggle liste
+   - On réutilise btnEditTask/Undo/Notes/Pause, on ajoute un bouton “liste”
+========================= */
+(function p6_focusButtons(){
+  const row = document.querySelector(".miniRow");
+  if(!row) return;
+  if(document.getElementById("btnToggleListMini")) return;
+
+  const b = document.createElement("div");
+  b.className="miniIcon";
+  b.id="btnToggleListMini";
+  b.title="Afficher/masquer la liste";
+  b.textContent="≣";
+  b.onclick = ()=>{
+    state.showBelowList = !state.showBelowList;
+    saveState();
+    if(typeof renderAll==="function") renderAll();
+  };
+
+  // place after notes
+  const notes = document.getElementById("btnNotes");
+  if(notes && notes.parentElement===row){
+    row.insertBefore(b, notes.nextSibling);
+  }else{
+    row.appendChild(b);
+  }
+})();
+
+/* =========================
+   12) Panneau droit: ordre onglets = Sets, Humeur, Habitudes
+========================= */
+(function p6_reorderRightTabs(){
+  // patch RIGHT_TABS si dispo
+  if(Array.isArray(window.RIGHT_TABS)){
+    window.RIGHT_TABS.length = 0;
+    window.RIGHT_TABS.push(
+      { key:"sets", label:"Sets" },
+      { key:"emotions", label:"Humeur" },
+      { key:"habits", label:"Habitudes" }
+    );
+  }
+})();
+
+/* =========================
+   13) Boot final
+========================= */
+(function bootPart6(){
+  // mieux: default borders soft, buttons ghost
+  state.appearance ||= {};
+  if(!state.appearance.borders) state.appearance.borders = "soft";
+  if(!state.appearance.buttons) state.appearance.buttons = "ghost";
+
+  saveState();
+  if(typeof renderAll==="function") renderAll();
+  if(typeof renderRight==="function") renderRight();
+})();
+</script>
+</body>
+</html>
